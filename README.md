@@ -75,9 +75,9 @@ flowchart LR
     A["Worker speaks<br/>(10 languages)"] --> B["Chrome speech<br/>to text"]
     B --> C["Transcript<br/>she can edit"]
     C --> D{"Extractor"}
-    D -- "default, no key" --> E["Rule parser<br/>+ language word lists"]
-    D -- "optional ANTHROPIC_API_KEY" --> F["Claude"]
-    F -. "any error" .-> E
+    D -->|"default, no key"| E["Rule parser<br/>+ language word lists"]
+    D -->|"optional API key"| F["Claude"]
+    F -.->|"on any error"| E
     E --> G["Register row"]
     F --> G
     G --> H["Risk rules<br/>BP, anaemia, danger signs,<br/>malnutrition"]
