@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#A1125A">
+  <title>BoloRegister</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-mic" viewBox="0 0 24 24"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></symbol>
+    <symbol id="i-lang" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 5h9M8.5 3v2M6 5c.6 3.5 2.8 6.3 6 8M11 5c-.7 3.3-3 6.4-7 8.5M13 21l4-10 4 10M14.4 17.6h5.2"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm0 13a3 3 0 0 1 3-3h11M9 8h6"/></symbol>
+  </svg>
+
+  <header class="bar no-print">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">बो</span>
+      <div><strong>BoloRegister</strong><small data-i18n="app.tagline"></small></div>
+    </div>
+    <div class="bar-right">
+      <span id="sync" class="sync" role="status" hidden></span>
+      <button id="lang-btn" class="lang-btn" type="button" aria-haspopup="dialog" data-i18n-aria="lang.change">
+        <svg width="20" height="20" aria-hidden="true"><use href="#i-lang"/></svg><span id="lang-name">English</span>
+      </button>
+    </div>
+  </header>
+
+  <dialog id="lang-dialog" class="lang-dialog">
+    <h2 data-i18n="lang.choose"></h2>
+    <div class="lang-grid" id="lang-grid"></div>
+    <form method="dialog"><button class="ghost wide" data-i18n="lang.close"></button></form>
+  </dialog>
+
+  <main>
+    <!-- Login -->
+    <section id="v-login" class="view">
+      <h1 class="display" data-i18n="login.title"></h1>
+      <p class="lede" data-i18n="app.tagline"></p>
+      <h2 class="section-label" data-i18n="lang.choose"></h2>
+      <div class="lang-grid" id="login-langs"></div>
+      <form id="login-form" class="sheet stack">
+        <p class="sheet-note" data-i18n="login.lede"></p>
+        <label><span data-i18n="login.id"></span>
+          <input id="wid" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="asha001" required>
+        </label>
+        <label><span data-i18n="login.pin"></span>
+          <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
+        </label>
+        <button class="primary big" type="submit" data-i18n="login.submit"></button>
+        <p id="login-err" class="err" role="alert" hidden></p>
+      </form>
+      <p class="hint" data-i18n="login.demo"></p>
+    </section>
+
+    <!-- Home -->
+    <section id="v-home" class="view" hidden>
+      <div class="hello">
+        <h1 class="display" id="hello"></h1>
+        <p class="who"><span class="role-tag" id="who-role"></span><span id="who-village"></span>
+          <button id="logout" class="link" type="button" data-i18n="nav.logout"></button></p>
+      </div>
+      <div class="stats" id="stats"></div>
+      <button id="rec-main" class="record-cta" type="button">
+        <span class="mic-disc" aria-hidden="true"><svg width="34" height="34"><use href="#i-mic"/></svg></span>
+        <span class="cta-text"><b data-i18n="home.record"></b><small id="rec-main-vt"></small></span>
+      </button>
+      <div class="secondary" id="secondary"></div>
+      <h2 data-i18n="home.recent"></h2>
+      <ul id="recent" class="ledger"></ul>
+    </section>
+
+    <!-- Record -->
+    <section id="v-record" class="view" hidden>
+      <button class="back" type="button" data-go="home"><svg width="20" height="20" aria-hidden="true"><use href="#i-back"/></svg><span data-i18n="nav.back"></span></button>
+      <h1 id="rec-title"></h1>
+      <ol class="steps" id="steps">
+        <li data-step="speak" data-i18n="rec.step_speak"></li>
+        <li data-step="check" data-i18n="rec.step_check"></li>
+        <li data-step="save" data-i18n="rec.step_save"></li>
+      </ol>
+
+      <div class="mic-zone">
+        <button id="mic" class="mic" type="button" aria-pressed="false" data-i18n-aria="rec.start">
+          <svg class="ic-mic" width="46" height="46" aria-hidden="true"><use href="#i-mic"/></svg>
+          <svg class="ic-stop" width="40" height="40" aria-hidden="true"><use href="#i-stop"/></svg>
+        </button>
+        <div class="meter" id="meter" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><span id="mic-time">0:00</span></div>
+        <p id="mic-status" class="mic-status" aria-live="polite"></p>
+        <p id="mic-hint" class="mic-hint" data-i18n="rec.hint"></p>
+        <p id="live" class="live" aria-live="polite"></p>
+        <label class="speak-lang"><span data-i18n="rec.speaking_in"></span><select id="lang"></select></label>
+      </div>
+
+      <label class="t-label"><span data-i18n="rec.transcript"></span>
+        <textarea id="transcript" rows="3" data-i18n-ph="rec.placeholder"></textarea>
+        <small data-i18n="rec.transcript_hint"></small>
+      </label>
+      <button id="undo" class="ghost small undo" type="button" hidden><span data-i18n="rec.undo"></span></button>
+      <div class="samples">
+        <span class="samples-label" data-i18n="rec.samples"></span>
+        <div id="samples" class="chips"></div>
+      </div>
+      <button id="fill" class="primary big" type="button" data-i18n="rec.fill"></button>
+      <p class="privacy" data-i18n="rec.privacy"></p>
+
+      <div id="review" hidden>
+        <h2 data-i18n="rev.title"></h2>
+        <div id="flags" aria-live="polite"></div>
+        <p id="engine" class="engine"></p>
+        <p id="unplaced" class="note" hidden></p>
+        <form id="form" class="sheet form"></form>
+        <p id="problems" class="err" hidden></p>
+        <div class="save-bar"><button id="save" class="primary big" type="button" data-i18n="rev.save"></button></div>
+      </div>
+    </section>
+
+    <!-- Register -->
+    <section id="v-register" class="view" hidden>
+      <div class="no-print">
+        <button class="back" type="button" data-go="home"><svg width="20" height="20" aria-hidden="true"><use href="#i-back"/></svg><span data-i18n="nav.back"></span></button>
+        <div class="reg-head">
+          <div class="seg" id="reg-tabs" role="tablist"></div>
+          <div class="reg-actions">
+            <button id="print" class="ghost" type="button" data-i18n="reg.print"></button>
+            <button id="csv" class="ghost" type="button" data-i18n="reg.csv"></button>
+          </div>
+        </div>
+      </div>
+      <p class="print-only" id="print-head"></p>
+      <h1 id="reg-title"></h1>
+      <div class="table-wrap"><table id="reg"></table></div>
+      <p id="reg-empty" class="note" hidden data-i18n="reg.empty"></p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

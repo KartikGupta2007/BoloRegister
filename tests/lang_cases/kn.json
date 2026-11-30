@@ -1,0 +1,175 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "ಗೀತಾ, 7 ತಿಂಗಳು, ಬಿಪಿ 120/80, ತೂಕ 58 ಕೆಜಿ, ಟಿಡಿ 2 ಕೊಟ್ಟಿದ್ದೇವೆ, 30 ಐರನ್ ಮಾತ್ರೆ",
+    "expect": {
+      "name": "ಗೀತಾ",
+      "months_pregnant": 7,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "weight_kg": 58,
+      "td_dose": "Td2",
+      "ifa_tablets": 30
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ಸುಮಾ, ಗಂಡ ಮಂಜುನಾಥ, ವಯಸ್ಸು 17, ಎಂಟನೇ ತಿಂಗಳು, ಬಿಪಿ 150/100, ಎಚ್‌ಬಿ 9.5, ಮುಖ ಊತ, ತಲೆನೋವು ಇದೆ",
+    "expect": {
+      "name": "ಸುಮಾ",
+      "husband_name": "ಮಂಜುನಾಥ",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ಕಾವ್ಯ, 5 ತಿಂಗಳು, ತೂಕ 52 ಅಲ್ಲ 54, ಬಿಪಿ 110/70, ಎಚ್‌ಬಿ 11.5, ಟಿಡಿ ಮೊದಲ ಡೋಸ್, ಮುಂದಿನ ಭೇಟಿ 15 ಡಿಸೆಂಬರ್",
+    "expect": {
+      "name": "ಕಾವ್ಯ",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11.5,
+      "td_dose": "Td1",
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ಪ್ರಜ್ವಲ್, ಗಂಡು ಮಗು, 2 ವರ್ಷ, ತಾಯಿ ಗೀತಾ, ತೂಕ 9.5 ಕೆಜಿ, ಎತ್ತರ 82 ಸೆಂ.ಮೀ, ಮ್ಯಾಕ್ 12, ರೇಷನ್ ಕೊಟ್ಟಿದ್ದೇವೆ",
+    "expect": {
+      "name": "ಪ್ರಜ್ವಲ್",
+      "mother_name": "ಗೀತಾ",
+      "sex": "M",
+      "age_months": 24,
+      "weight_kg": 9.5,
+      "height_cm": 82,
+      "muac_cm": 12,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ಅನನ್ಯ, ಹೆಣ್ಣು ಮಗು, 18 ತಿಂಗಳು, ತೂಕ ಏಳು ಕೆಜಿ, ಮ್ಯಾಕ್ 11, 10 ದಿನಗಳ ನಂತರ ಮತ್ತೆ ಬನ್ನಿ",
+    "expect": {
+      "name": "ಅನನ್ಯ",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ರೇಖಾ, 6 ತಿಂಗಳು, ಬಿಪಿ 130/90, ಕಾಲು ಊತವಿಲ್ಲ, ಜ್ವರ ಇಲ್ಲ, ತಲೆನೋವಿಲ್ಲ, ಕಣ್ಣು ಮಂಜಾಗಿದೆ",
+    "expect": {
+      "name": "ರೇಖಾ",
+      "months_pregnant": 6,
+      "bp_systolic": 130,
+      "bp_diastolic": 90,
+      "danger_signs": [
+        "blurred_vision"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ರೇಖಾ, ಏಳನೇ ತಿಂಗಳು, ತೂಕ ೫೮ ಕೆಜಿ, ಎಚ್‌ಬಿ 10.5 ಅಲ್ಲ 9.5, ಮಗುವಿನ ಚಲನೆ ಕಡಿಮೆ ಆಗಿದೆ, ಮುಂದಿನ ತಿಂಗಳು 5ನೇ ತಾರೀಖು",
+    "expect": {
+      "name": "ರೇಖಾ",
+      "months_pregnant": 7,
+      "weight_kg": 58,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "reduced_movement"
+      ],
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ಗೀತಾ ಗರ್ಭಿಣಿ ಏಳು ತಿಂಗಳು ಫಿಟ್ಸ್ ಬಂದಿತ್ತು",
+    "expect": {
+      "name": "ಗೀತಾ",
+      "months_pregnant": 7,
+      "danger_signs": [
+        "convulsions"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ಗೀತಾ, ಮೂತ್ರದಲ್ಲಿ ಆಲ್ಬುಮಿನ್ ಇಲ್ಲ, ಎರಡನೇ ಟಿಡಿ, ಕ್ಯಾಲ್ಸಿಯಂ 60 ಮಾತ್ರೆ, ರಕ್ತಸ್ರಾವ ಆಗುತ್ತಿದೆ",
+    "expect": {
+      "name": "ಗೀತಾ",
+      "urine_albumin": "nil",
+      "td_dose": "Td2",
+      "calcium_tablets": 60,
+      "danger_signs": [
+        "bleeding"
+      ]
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ಮಗುವಿನ ಹೆಸರು ಕಿರಣ್, ಗಂಡು, ತಾಯಿಯ ಹೆಸರು ಸುಮಾ, 2 ವರ್ಷ 3 ತಿಂಗಳು, ತೂಕ ಹತ್ತು ಕೆಜಿ, ಎರಡೂ ಕಾಲು ಊತ ಇಲ್ಲ, ಮುಂದಿನ ವಾರ",
+    "expect": {
+      "name": "ಕಿರಣ್",
+      "mother_name": "ಸುಮಾ",
+      "sex": "M",
+      "age_months": 27,
+      "weight_kg": 10,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ದೀಪಾ, ಹುಡುಗಿ, ಒಂದೂವರೆ ವರ್ಷ, ತೂಕ ೮.೫ ಕೆಜಿ, ಸುತ್ತಳತೆ 12, ಮುಂದಿನ ಭೇಟಿ 5 ಜನವರಿ",
+    "expect": {
+      "name": "ದೀಪಾ",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 8.5,
+      "muac_cm": 12,
+      "next_visit": "2027-01-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ಅಕ್ಷತಾ, ಹೆಣ್ಣು ಮಗು, 3 ವರ್ಷ, ತೂಕ 12 ಕೆಜಿ, ರೇಷನ್ ಕೊಟ್ಟಿಲ್ಲ, ಹತ್ತು ದಿನ ಬಿಟ್ಟು ಬನ್ನಿ",
+    "expect": {
+      "name": "ಅಕ್ಷತಾ",
+      "sex": "F",
+      "age_months": 36,
+      "weight_kg": 12,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ಚಿನ್ನು, ಹೆಣ್ಣು, ಹುಟ್ಟಿದ ದಿನಾಂಕ 10 ಜನವರಿ 2025, ತೂಕ 9 ಕೆಜಿ 400 ಗ್ರಾಂ",
+    "expect": {
+      "name": "ಚಿನ್ನು",
+      "sex": "F",
+      "age_months": 22,
+      "weight_kg": 9.4
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ಮುಂದಿನ ಭೇಟಿ ಜನವರಿ 5ಕ್ಕೆ",
+    "expect": {
+      "next_visit": "2027-01-05"
+    }
+  }
+]

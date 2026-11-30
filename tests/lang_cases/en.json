@@ -1,0 +1,125 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "Sunita, 7 months pregnant, BP 120 by 80, weight 58 kg, Td 2 given, 30 iron tablets",
+    "expect": {
+      "name": "Sunita",
+      "months_pregnant": 7,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "weight_kg": 58,
+      "td_dose": "Td2",
+      "ifa_tablets": 30
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "Pooja, husband Ramesh, age 17, 8 months, BP 150 by 100, Hb 9.5, swelling on face, headache",
+    "expect": {
+      "name": "Pooja",
+      "husband_name": "Ramesh",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "Kavita, 5 months, weight 52 no 54, BP 110 by 70, Hb 11.5, Td first dose, next visit 15 December",
+    "expect": {
+      "name": "Kavita",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11.5,
+      "td_dose": "Td1",
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "Rahul, 2 years old boy, mother Pooja, weight 9.5 kg, height 82 cm, MUAC 12, ration given",
+    "expect": {
+      "name": "Rahul",
+      "mother_name": "Pooja",
+      "sex": "M",
+      "age_months": 24,
+      "weight_kg": 9.5,
+      "height_cm": 82,
+      "muac_cm": 12,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "Anjali, girl, 18 months, weight 7 kg, MUAC 11, next visit in 10 days",
+    "expect": {
+      "name": "Anjali",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "Sunita, next visit December 15, no swelling, headache",
+    "expect": {
+      "name": "Sunita",
+      "next_visit": "2026-12-15",
+      "danger_signs": [
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "Sunita sorry Sunaina 7 months",
+    "expect": {
+      "name": "Sunaina",
+      "months_pregnant": 7
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "BP 120 by um 80 weight uh 58",
+    "expect": {
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "weight_kg": 58
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "Sunita Sunita 7 months BP 120 120 by 80",
+    "expect": {
+      "name": "Sunita",
+      "months_pregnant": 7,
+      "bp_systolic": 120,
+      "bp_diastolic": 80
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "BP 120 by 80, no wait, 130 by 90",
+    "expect": {
+      "bp_systolic": 130,
+      "bp_diastolic": 90
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "weight 58 actually 56",
+    "expect": {
+      "weight_kg": 56
+    }
+  }
+]

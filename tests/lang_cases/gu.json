@@ -1,0 +1,136 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "ગીતાબેન, સાત મહિના, બીપી 120/80, વજન 58 કિલો, ટીડીનો બીજો ડોઝ આપ્યો, આયર્નની 30 ગોળી આપી",
+    "expect": {
+      "name": "ગીતાબેન",
+      "months_pregnant": 7,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "weight_kg": 58,
+      "td_dose": "Td2",
+      "ifa_tablets": 30
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "પૂજા, પતિ રમેશ, ઉંમર 17, આઠમો મહિનો, બીપી 150/100, એચબી 9.5, ચહેરા પર સોજો, માથું દુખે છે",
+    "expect": {
+      "name": "પૂજા",
+      "husband_name": "રમેશ",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "કવિતા, પાંચ મહિના, વજન 52 નહીં 54, બીપી 110/70, એચબી 11.5, તાવ નથી, આવતી મુલાકાત 15 ડિસેમ્બર",
+    "expect": {
+      "name": "કવિતા",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11.5,
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "આરવ, 2 વર્ષનો છોકરો, માતાનું નામ પૂજા, વજન 10.5 કિલો, ઊંચાઈ 84 સેમી, મુઆક 13, બાલશક્તિ આપી",
+    "expect": {
+      "name": "આરવ",
+      "mother_name": "પૂજા",
+      "sex": "M",
+      "age_months": 24,
+      "weight_kg": 10.5,
+      "height_cm": 84,
+      "muac_cm": 13,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "અંજલિ, છોકરી, 1 વર્ષ 6 મહિના, વજન 7 કિલો, MUAC 11, 10 દિવસ પછી ફરી આવવું",
+    "expect": {
+      "name": "અંજલિ",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "રેખાબેન, છઠ્ઠો મહિનો, બીપી ૧૩૦/૮૫, વજન ૫૮ કિલો, સોજો નથી, માથું દુખતું નથી, તાવ છે",
+    "expect": {
+      "name": "રેખાબેન",
+      "months_pregnant": 6,
+      "bp_systolic": 130,
+      "bp_diastolic": 85,
+      "weight_kg": 58,
+      "danger_signs": [
+        "fever"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "મીના, નવમો મહિનો, એચબી 8 નહીં 7.5, બાળકનું હલનચલન ઓછું છે, ટીડી બૂસ્ટર આપ્યું",
+    "expect": {
+      "name": "મીના",
+      "months_pregnant": 9,
+      "hb_g_dl": 7.5,
+      "td_dose": "Td-Booster",
+      "danger_signs": [
+        "reduced_movement"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "હેતલ, પતિ વિપુલ, ઉંમર 36 વર્ષ, ચાર મહિના, વજન 49 કિલો, લોહી પડે છે, આવતા અઠવાડિયે ફરી મુલાકાત",
+    "expect": {
+      "name": "હેતલ",
+      "husband_name": "વિપુલ",
+      "age_years": 36,
+      "months_pregnant": 4,
+      "weight_kg": 49,
+      "danger_signs": [
+        "bleeding"
+      ],
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "બાળક જય, બે વર્ષ ત્રણ મહિનાનો છોકરો, વજન 9 કિલો 200 ગ્રામ, પગમાં સોજો નથી, રાશન આપ્યું, આવતી મુલાકાત 5 ડિસેમ્બરે",
+    "expect": {
+      "name": "જય",
+      "sex": "M",
+      "age_months": 27,
+      "weight_kg": 9.2,
+      "thr_given": true,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "રેખા 7 મહિના બીપી 140 બાય 90 એચબી સાડા નવ",
+    "expect": {
+      "name": "રેખા",
+      "months_pregnant": 7,
+      "bp_systolic": 140,
+      "bp_diastolic": 90,
+      "hb_g_dl": 9.5
+    }
+  }
+]

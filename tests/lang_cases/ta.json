@@ -1,0 +1,156 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "செல்வி, ஏழு மாசம், பிபி 120/80, எடை 58 கிலோ, டிடி ரெண்டாவது ஊசி போட்டாச்சு",
+    "expect": {
+      "name": "செல்வி",
+      "months_pregnant": 7,
+      "weight_kg": 58,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "td_dose": "Td2"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "மீனா, கணவர் முருகன், 17 வயசு, 8 மாசம், பிபி 150 பை 100, ஹெச்பி 9.5, முகம் வீக்கமா இருக்கு, தலைவலி இருக்கு",
+    "expect": {
+      "name": "மீனா",
+      "husband_name": "முருகன்",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "லட்சுமி, 5 மாசம், எடை 52 இல்ல 54 கிலோ, பிபி 110/70, ஹெச்பி 11.5, டிடி முதல் ஊசி, அடுத்த விசிட் 15 டிசம்பர்",
+    "expect": {
+      "name": "லட்சுமி",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11.5,
+      "td_dose": "Td1",
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "அருண், 2 வயசு பையன், அம்மா வள்ளி, எடை 9.5 கிலோ, உயரம் 82 செமீ, முவாக் 12, சத்துமாவு கொடுத்தாச்சு",
+    "expect": {
+      "name": "அருண்",
+      "mother_name": "வள்ளி",
+      "sex": "M",
+      "age_months": 24,
+      "weight_kg": 9.5,
+      "height_cm": 82,
+      "muac_cm": 12,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "யாழினி, பெண் குழந்தை, 18 மாசம், எடை 7 கிலோ, முவாக் 11, பத்து நாள் கழிச்சு அடுத்த விசிட்",
+    "expect": {
+      "name": "யாழினி",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "கவிதா, ௮ மாசம், பிபி ௧௪௦/௯௦, ஹெச்பி ௮.௫, காய்ச்சல் இல்லை, வீக்கமில்லை, ஆனா கண் மங்கலா தெரியுது",
+    "expect": {
+      "name": "கவிதா",
+      "months_pregnant": 8,
+      "bp_systolic": 140,
+      "bp_diastolic": 90,
+      "hb_g_dl": 8.5,
+      "danger_signs": [
+        "blurred_vision"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "பிரியா, ஆறு மாசம், எடை 60 இல்லை இல்லை 57 கிலோ, ஹெச்பி பத்து பாயிண்ட் ஐந்து, டிடி 2 போட்டாச்சு",
+    "expect": {
+      "name": "பிரியா",
+      "months_pregnant": 6,
+      "weight_kg": 57,
+      "hb_g_dl": 10.5,
+      "td_dose": "Td2"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ரேவதி, ஏழாவது மாசம், பிபி 130/85, குழந்தை அசைவு குறைவா இருக்கு, வலிப்பு எதுவும் இல்லை, பூஸ்டர் ஊசி போட்டாச்சு, 7 நாள் கழித்து வருவேன்",
+    "expect": {
+      "name": "ரேவதி",
+      "months_pregnant": 7,
+      "bp_systolic": 130,
+      "bp_diastolic": 85,
+      "td_dose": "Td-Booster",
+      "danger_signs": [
+        "reduced_movement"
+      ],
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "பெயர் சாந்தி, கணவர் பெயர் ராஜா, 36 வயசு, 9 மாசம், பிபி 120/80, அடுத்த வாரம் மறுபடி வருவேன்",
+    "expect": {
+      "name": "சாந்தி",
+      "husband_name": "ராஜா",
+      "age_years": 36,
+      "months_pregnant": 9,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "குழந்தை பெயர் கார்த்திக், ஆண், 1 வயசு 3 மாசம், எடை 8 கிலோ 500 கிராம், அடுத்த விசிட் 10 ஜனவரி",
+    "expect": {
+      "name": "கார்த்திக்",
+      "sex": "M",
+      "age_months": 15,
+      "weight_kg": 8.5,
+      "next_visit": "2027-01-10"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "தமிழ்செல்வி, பொண்ணு, ரெண்டரை வயசு, எடை ஒன்பதரை கிலோ, ரெண்டு காலிலும் வீக்கம் இருக்கு, முவாக் 11.2, சத்துமாவு இன்னும் கொடுக்கல",
+    "expect": {
+      "name": "தமிழ்செல்வி",
+      "sex": "F",
+      "age_months": 30,
+      "weight_kg": 9.5,
+      "muac_cm": 11.2,
+      "oedema": true
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "லட்சுமி வயசு 17, 8 மாசம்",
+    "expect": {
+      "name": "லட்சுமி",
+      "age_years": 17,
+      "months_pregnant": 8
+    }
+  }
+]

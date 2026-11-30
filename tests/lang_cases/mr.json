@@ -1,0 +1,146 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "सुनीता पवार, सात महिन्यांची गरोदर, बीपी 120 बाय 80, वजन 58 किलो, टीडीचा दुसरा डोस दिला, लोहाच्या 30 गोळ्या",
+    "expect": {
+      "name": "सुनीता पवार",
+      "months_pregnant": 7,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "weight_kg": 58,
+      "td_dose": "Td2",
+      "ifa_tablets": 30
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "पूजा, नवरा रमेश, वय 17, आठवा महिना, बीपी 150/100, एचबी 9.5, चेहऱ्यावर सूज आहे, डोकं दुखतंय",
+    "expect": {
+      "name": "पूजा",
+      "husband_name": "रमेश",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "कविता, पाच महिने, वजन 52 नाही 54, बीपी 110 बाय 70, एचबी 11.5, ताप नाही, पुढची भेट 15 डिसेंबर",
+    "expect": {
+      "name": "कविता",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11.5,
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "आरव, 2 वर्षांचा मुलगा, आई पूजा, वजन 10.5 किलो, उंची 84 सेमी, दंडाचा घेर 13, घरपोच आहार दिला",
+    "expect": {
+      "name": "आरव",
+      "mother_name": "पूजा",
+      "sex": "M",
+      "age_months": 24,
+      "weight_kg": 10.5,
+      "height_cm": 84,
+      "muac_cm": 13,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "अनुष्का, मुलगी, 1 वर्ष 6 महिने, वजन 7 किलो, MUAC 11, सूज नाही, पुढची भेट 20 तारखेला",
+    "expect": {
+      "name": "अनुष्का",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-20"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "सविता जाधव, सहा महिने, बीपी १३० बाय ९०, वजन ६२ किलो, सूज नाही, डोकेदुखी नाही, पण ताप आहे",
+    "expect": {
+      "name": "सविता जाधव",
+      "months_pregnant": 6,
+      "bp_systolic": 130,
+      "bp_diastolic": 90,
+      "weight_kg": 62,
+      "danger_signs": [
+        "fever"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "मीना, नववा महिना, एचबी 8 नाही 7.5, बाळाची हालचाल कमी झाली आहे, टीडीची पहिली लस दिली",
+    "expect": {
+      "name": "मीना",
+      "months_pregnant": 9,
+      "hb_g_dl": 7.5,
+      "td_dose": "Td1",
+      "danger_signs": [
+        "reduced_movement"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "रेखा, पती संतोष, वय 36 वर्षे, चार महिने, वजन 49 किलो, रक्तदाब 140/90, रक्तस्त्राव होत आहे, पुढची भेट 2 डिसेंबरला",
+    "expect": {
+      "name": "रेखा",
+      "husband_name": "संतोष",
+      "age_years": 36,
+      "months_pregnant": 4,
+      "weight_kg": 49,
+      "bp_systolic": 140,
+      "bp_diastolic": 90,
+      "danger_signs": [
+        "bleeding"
+      ],
+      "next_visit": "2026-12-02"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "बाळ सई, मुलगी, दोन वर्ष तीन महिने, वजन 9 किलो 200 ग्रॅम, MUAC 12.5, पायांवर सूज नाही, पुढच्या आठवड्यात परत भेट",
+    "expect": {
+      "name": "सई",
+      "sex": "F",
+      "age_months": 27,
+      "weight_kg": 9.2,
+      "muac_cm": 12.5,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "सुनीता 6 महिने एचबी साडे नऊ पुढची भेट 10 दिवसांनी",
+    "expect": {
+      "name": "सुनीता",
+      "months_pregnant": 6,
+      "hb_g_dl": 9.5,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "डोकेदुखी आहे, ताप नाही",
+    "expect": {
+      "danger_signs": [
+        "headache"
+      ]
+    }
+  }
+]

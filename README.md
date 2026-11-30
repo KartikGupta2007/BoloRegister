@@ -1,0 +1,211 @@
+<div align="center">
+
+<img src="docs/hero.svg" width="100%" alt="BoloRegister: a health worker says the visit in English, Hindi or Tamil, and the register row fills itself with a High BP flag">
+
+# BoloRegister (बोलो रजिस्टर)
+
+**A voice-first register for India's ASHA and Anganwadi workers.**<br>
+Say the home visit once, in your own language. The register row fills itself, and risks are flagged before she leaves the house.
+
+[![No API key needed](https://img.shields.io/badge/API%20key-not%20needed-0e7a4b)](#run-it-one-command-no-keys)
+[![docker compose up](https://img.shields.io/badge/docker%20compose-up-a1125a?logo=docker&logoColor=white)](#run-it-one-command-no-keys)
+[![10 languages](https://img.shields.io/badge/languages-10-a1125a)](#languages)
+[![167 tests passing](https://img.shields.io/badge/tests-167%20passing-0e7a4b)](#develop-and-verify)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-172036?logo=python&logoColor=white)](requirements.txt)
+[![FastAPI](https://img.shields.io/badge/FastAPI-SQLite-172036?logo=fastapi&logoColor=white)](app/main.py)
+
+</div>
+
+## See it work
+
+<table>
+  <tr>
+    <th>English: speak, check, save</th>
+    <th>हिन्दी: chosen on the first screen</th>
+  </tr>
+  <tr>
+    <td><img src="docs/demo-en.gif" width="320" alt="Sign in, record a pregnancy visit by voice, see High BP, anaemia and danger-sign flags, save the visit"></td>
+    <td><img src="docs/demo-hi.gif" width="320" alt="Pick Hindi, sign in, say the visit in Hindi, see the register row and risk flags in Hindi"></td>
+  </tr>
+</table>
+
+In these recordings the speech is scripted, so you can follow the flow. In Chrome, you speak into the mic and see the same thing.
+
+## Why this exists
+
+India has **23.7 lakh** ASHA and Anganwadi workers. They spend hours every week copying the same visit into paper registers and phone apps:
+
+- ASHAs spend **8–10+ hours a week** on reporting, in a role designed for 10–15 hours a week.
+- Anganwadi workers keep **9 registers** and spend **51 minutes a day** on them.
+- A note like *"BP 150/100, Hb 6.5, swelling on the face"* has three referral triggers. On paper, nobody checks them until a supervisor reads the register, sometimes weeks later.
+
+BoloRegister turns one spoken sentence into a checked, risk-flagged register row. Sources and the full problem: [problem_statement.md](problem_statement.md).
+
+## Run it (one command, no keys)
+
+```bash
+git clone https://github.com/KartikGupta2007/BoloRegister.git
+cd BoloRegister
+docker compose up --build
+```
+
+Open **http://localhost:8000** in **Chrome**, and sign in with a demo account:
+
+| Role | Worker IDs | PIN |
+|---|---|---|
+| ASHA (pregnancy check-ups) | `asha001` to `asha150` | `1234` |
+| Anganwadi worker (child growth checks) | `aww001` to `aww050` | `1234` |
+
+If port 8000 is in use, run `PORT=8001 docker compose up --build` and open http://localhost:8001.
+
+**Try it**
+
+1. Pick a language on the first screen. You can change it later from the header.
+2. Tap **Record a visit**.
+3. Hold the mic while you talk, or tap it once to talk hands-free and tap again to stop. You can also tap an example sentence.
+4. Check the filled register row and the risk flags. Fix any value, then tap **Save visit**.
+5. Tap **Open register** to see the register, print it, or download it as CSV.
+
+The mic needs `https://` or `localhost`. On a phone, use the deployed link or an HTTPS tunnel; a plain `http://<laptop-ip>:8000` gets no mic access. In Chrome, speech is turned into text by Google's speech service, so use demo names only.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Worker speaks<br/>(10 languages)"] --> B["Chrome speech<br/>to text"]
+    B --> C["Transcript<br/>she can edit"]
+    C --> D{"Extractor"}
+    D -- "default, no key" --> E["Rule parser<br/>+ language word lists"]
+    D -- "optional ANTHROPIC_API_KEY" --> F["Claude"]
+    F -. "any error" .-> E
+    E --> G["Register row"]
+    F --> G
+    G --> H["Risk rules<br/>BP, anaemia, danger signs,<br/>malnutrition"]
+    H --> I["She checks<br/>and saves"]
+    I --> J[("Phone queue<br/>works offline")]
+    J --> K[("FastAPI<br/>+ SQLite")]
+    K --> L["Printable register<br/>and CSV"]
+```
+
+- **Phone app:** one HTML page, plain JavaScript, a service worker for offline use. No build step.
+- **Server:** FastAPI and SQLite in one Docker container. PINs hashed with PBKDF2, and each worker sees only their own visits.
+- **Extraction:** the keyless rule parser works out of the box. With `ANTHROPIC_API_KEY` set, Claude fills the row, and the rule parser takes over on any error.
+- **Checks:** the server validates every value again and works out the risk flags. Flags are prompts for the worker, not diagnoses.
+
+Design, data model and scaling: [architecture.md](architecture.md).
+
+## A mic that keeps going when speech does not
+
+Health workers talk while they measure, pause, correct themselves, and lose network. The mic is built for that, in the spirit of Wispr Flow:
+
+| What happens | What the app does |
+|---|---|
+| She pauses, or Chrome ends the session after a silence | Keeps listening. Words said just before the cut are kept. |
+| The network drops | Says "Weak connection", retries 3 times, and keeps every word. If it never comes back, she can continue or type. |
+| "um", "अं", stutters like "58 58", Android repeating a phrase | Removed before the parser sees them. |
+| She says something wrong | "Scratch that" or "मिटा दो" removes the last part. The **Undo last part** button works in every language. |
+| She corrects herself out loud | "weight 52 no 54" gives 54. "Sunita, sorry, Sunaina" gives Sunaina. "BP 120 by 80, no wait, 130 by 90" gives 130/90. |
+| A sentence nothing can make sense of | The form opens empty for her to fill. The server never fails on garbled speech; a fuzz test sends it 1,500 random sentences per register. |
+| No sound for 30 seconds in hands-free mode | Stops listening and says why. |
+| Mic blocked or busy | Says exactly that. Typing always works. |
+
+## Risk flags
+
+<details>
+<summary><b>Pregnancy check-up (ASHA)</b></summary>
+
+| Flag | Rule | What the app tells her |
+|---|---|---|
+| Severe pre-eclampsia | Lower BP 110 or more with urine albumin 3+ | Send to the FRU now |
+| Pre-eclampsia | BP 140/90 or more with urine albumin 2+ | Refer to the PHC today |
+| High BP | BP 140/90 or more | Measure again and refer to the PHC medical officer |
+| Anaemia | Hb below 5, below 7, 7 to 9.9, 10 to 10.9 | From hospital admission now, to 2 IFA tablets a day |
+| Danger signs | Bleeding, swelling of face or hands, severe headache, blurred vision, fever, fits, baby moving less | Send her to hospital now |
+| Age risk | Under 18 or over 35 | Mark as a high-risk pregnancy |
+| Td vaccine | Month 4 or later with no dose recorded | Check her MCP card |
+
+</details>
+
+<details>
+<summary><b>Child growth check (Anganwadi)</b></summary>
+
+| Flag | Rule | What the app tells her |
+|---|---|---|
+| Underweight | Weight-for-age below −2 SD or −3 SD (WHO tables, by sex, 0–60 months) | Extra nutrition, or a PHC check within 3 to 5 days |
+| Severe malnutrition (SAM) | Swelling in both feet, or MUAC below 11.5 cm | Refer to the NRC |
+| Moderate malnutrition (MAM) | MUAC 11.5 to 12.5 cm | Extra nutrition and follow-up visits |
+
+</details>
+
+Thresholds and their sources: [architecture.md §5](architecture.md#5-risk-rules) and [research/domain.md](research/domain.md).
+
+## Languages
+
+The app opens in English. The worker can switch the screens and the speech to:
+
+English, हिन्दी, বাংলা, मराठी, ગુજરાતી, ਪੰਜਾਬੀ, தமிழ், తెలుగు, ಕನ್ನಡ, മലയാളം
+
+- **Screens:** [static/i18n/](static/i18n/), one JSON file per language. English fills any missing text.
+- **Speech:** Chrome's recogniser in that language (`hi-IN`, `ta-IN`, …). The record screen can use a different speech language from the screen language.
+- **Understanding:** the keyless parser reads Hindi, Hinglish and English built in, and every other language through the word lists in [app/lexicon/](app/lexicon/). Workers can mix in English words (BP, weight, kg) in any language.
+- **Tests:** every example sentence shown in the app is a test case in [tests/lang_cases/](tests/lang_cases/).
+
+**Add a language:** add `static/i18n/<code>.json` (same keys as `en.json`), `app/lexicon/<code>.json` (format in [app/lexicon/README.md](app/lexicon/README.md)), `tests/lang_cases/<code>.json`, and one line in `LANGS` in [static/app.js](static/app.js).
+
+## Deploy for free
+
+The repo includes a [render.yaml](render.yaml) for Render's free plan: Docker, 1 worker process, health check on `/api/health`.
+
+1. On [render.com](https://render.com), choose **New → Blueprint** and pick this repo.
+2. On [UptimeRobot](https://uptimerobot.com), add an **HTTP(s)** monitor for `https://<your-app>.onrender.com/api/health`, every 5 minutes. This stops the free service from going to sleep. The route answers `GET` and `HEAD`, and returns 503 if the database is down.
+
+The free plan's disk is wiped on every restart or deploy. The demo accounts come back on their own, but saved visits are lost. For a real pilot, add a persistent disk.
+
+## Settings
+
+All optional. The app starts with no `.env` file. To change a setting, copy `.env.example` to `.env`.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | empty | Claude (`claude-opus-5-5`) fills the row. Empty means the keyless rule parser. |
+| `PORT` | `8000` | Host port for `docker compose` |
+| `WORKERS` | `4` | uvicorn worker processes (`render.yaml` sets 1) |
+| `SEED_DEMO` | `1` | Creates the 200 demo workers on first start |
+
+## Develop and verify
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/uvicorn app.main:app --reload                        # http://localhost:8000
+.venv/bin/pytest -q                                            # 167 tests: parser, risk rules, API, 10 languages, garbled speech
+TEST_LANGS=ta,te .venv/bin/pytest -q tests/test_languages.py   # one or more languages only
+.venv/bin/python scripts/eval_parser.py -v                     # parser accuracy on 25 research visit notes
+.venv/bin/python scripts/loadtest.py --base http://localhost:8000 --users 200 --duration 60 --think 3
+```
+
+| Measure | Result |
+|---|---|
+| Parser field accuracy | **98.2%** (112 of 114 fields) on 25 Hindi and Hinglish visit notes. Optimistic: the parser was tuned on the patterns they exposed. |
+| 200 workers at once, 60× a realistic visit rate | **0 errors**, extract p95 under 10 ms |
+| Garbled speech | 1,500 random sentences per register, no crash |
+
+## Project layout
+
+```
+app/                FastAPI server
+  main.py           API routes, auth, health check
+  parser.py         keyless rule parser
+  lexicon/          word lists for 9 Indian languages
+  llm.py            optional Claude extractor
+  risk.py           risk rules; who_wfa.py has the WHO weight-for-age tables
+  db.py             SQLite, PIN hashing, demo workers
+static/             phone app: index.html, app.js, styles.css, sw.js, i18n/
+tests/              pytest, including tests/lang_cases/ for every language
+scripts/            loadtest.py, eval_parser.py
+research/           evidence, domain rules, speech technology notes
+docs/               README images
+```
+
+## Status
+
+This is a Round 2 prototype for Build for Bharat with one core flow: speak a visit, check it, save it, and print the register. It is not connected to Poshan Tracker, RCH or Ni-kshay, and it has not been tested with real workers. AI wrote the translations and language word lists; they need review by native speakers.

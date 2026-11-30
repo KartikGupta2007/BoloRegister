@@ -1,0 +1,162 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "মিতালি, সাত মাসের গর্ভবতী, বিপি 120/80, ওজন 58 কেজি, টিডি দ্বিতীয় ডোজ দেওয়া হয়েছে",
+    "expect": {
+      "name": "মিতালি",
+      "months_pregnant": 7,
+      "weight_kg": 58,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "td_dose": "Td2"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "রুমা, স্বামী বিশ্বজিৎ, বয়স 17, 8 মাস, বিপি 150 বাই 100, এইচবি 9.5, মুখ ফোলা, মাথাব্যথা আছে",
+    "expect": {
+      "name": "রুমা",
+      "husband_name": "বিশ্বজিৎ",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "শম্পা, 5 মাস, ওজন 52 না না 54 কেজি, বিপি 110/70, এইচবি 11.5, প্রথম টিকা হয়েছে, পরের ভিজিট 15 ডিসেম্বর",
+    "expect": {
+      "name": "শম্পা",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11.5,
+      "td_dose": "Td1",
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "রাজু, 2 বছরের ছেলে, মা মৌসুমী, ওজন 9.5 কেজি, উচ্চতা 82 সেমি, মুয়াক 12, শুকনো খাবার দেওয়া হয়েছে",
+    "expect": {
+      "name": "রাজু",
+      "mother_name": "মৌসুমী",
+      "sex": "M",
+      "age_months": 24,
+      "weight_kg": 9.5,
+      "height_cm": 82,
+      "muac_cm": 12,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "পায়েল, মেয়ে, 1 বছর 6 মাস, ওজন 7 কেজি, মুয়াক 11, পরের ভিজিট 10 দিন পরে",
+    "expect": {
+      "name": "পায়েল",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "সুমিতা, ৮ মাস, বিপি ১৪০/৯০, এইচবি ৮.৫, জ্বর নেই, পা ফোলা নেই, কিন্তু চোখে ঝাপসা দেখছে",
+    "expect": {
+      "name": "সুমিতা",
+      "months_pregnant": 8,
+      "bp_systolic": 140,
+      "bp_diastolic": 90,
+      "hb_g_dl": 8.5,
+      "danger_signs": [
+        "blurred_vision"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "মালতী, ছয় মাস, ওজন ৬০ না না ৫৭ কেজি, এইচবি দশ পয়েন্ট পাঁচ, টিডি ২ দেওয়া হয়েছে",
+    "expect": {
+      "name": "মালতী",
+      "months_pregnant": 6,
+      "weight_kg": 57,
+      "hb_g_dl": 10.5,
+      "td_dose": "Td2"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "রিনা, সপ্তম মাস চলছে, বিপি ১৩০/৮৫, বাচ্চার নড়াচড়া কম, খিঁচুনি হয়নি, টিডি বুস্টার দেওয়া হল, ৭ দিন পরে আবার আসব",
+    "expect": {
+      "name": "রিনা",
+      "months_pregnant": 7,
+      "bp_systolic": 130,
+      "bp_diastolic": 85,
+      "td_dose": "Td-Booster",
+      "danger_signs": [
+        "reduced_movement"
+      ],
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "নাম পূর্ণিমা, স্বামীর নাম অমল, বয়স ৩৬, ৯ মাস, বিপি ১২০/৮০, পরের সপ্তাহে আবার দেখব",
+    "expect": {
+      "name": "পূর্ণিমা",
+      "husband_name": "অমল",
+      "age_years": 36,
+      "months_pregnant": 9,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "বাচ্চার নাম তানিয়া, মেয়ে, ১ বছর ৩ মাস, ওজন ৮ কেজি ৫০০ গ্রাম, পরের ভিজিট ১০ জানুয়ারি",
+    "expect": {
+      "name": "তানিয়া",
+      "sex": "F",
+      "age_months": 15,
+      "weight_kg": 8.5,
+      "next_visit": "2027-01-10"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "শিশুর নাম আরিফ, ছেলে, আড়াই বছর, ওজন সাড়ে ৯ কেজি, দুই পায়ে ফোলা আছে, মুয়াক ১১.২, রেশন দেওয়া হয়নি",
+    "expect": {
+      "name": "আরিফ",
+      "sex": "M",
+      "age_months": 30,
+      "weight_kg": 9.5,
+      "muac_cm": 11.2,
+      "oedema": true
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "পরের ভিজিট ১০ই জানুয়ারি",
+    "expect": {
+      "next_visit": "2027-01-10"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "১৭ বছর বয়স, ৮ মাস",
+    "expect": {
+      "age_years": 17,
+      "months_pregnant": 8
+    }
+  }
+]

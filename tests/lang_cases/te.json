@@ -1,0 +1,191 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "లక్ష్మి, 7 నెలలు, బీపీ 120/80, బరువు 58 కిలోలు, టీడీ 2 ఇచ్చాం, 30 ఐరన్ మాత్రలు",
+    "expect": {
+      "name": "లక్ష్మి",
+      "months_pregnant": 7,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "weight_kg": 58,
+      "td_dose": "Td2",
+      "ifa_tablets": 30
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "పద్మ, భర్త రమేష్, వయసు 17, ఎనిమిదో నెల, బీపీ 150/100, హెచ్‌బి 9.5, ముఖం వాపు, తలనొప్పి ఉంది",
+    "expect": {
+      "name": "పద్మ",
+      "husband_name": "రమేష్",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "శ్రావణి, 5 నెలలు, బరువు 52 కాదు 54, బీపీ 110/70, హిమోగ్లోబిన్ 11.5, టీడీ మొదటి డోస్, వచ్చే విజిట్ 15 డిసెంబర్",
+    "expect": {
+      "name": "శ్రావణి",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11.5,
+      "td_dose": "Td1",
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "హర్ష, అబ్బాయి, 2 సంవత్సరాలు, తల్లి సునీత, బరువు 9.5 కిలోలు, ఎత్తు 82 సెం.మీ, ముయాక్ 12, బాలామృతం ఇచ్చాం",
+    "expect": {
+      "name": "హర్ష",
+      "mother_name": "సునీత",
+      "sex": "M",
+      "age_months": 24,
+      "weight_kg": 9.5,
+      "height_cm": 82,
+      "muac_cm": 12,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "శ్రావ్య, పాప, 18 నెలలు, బరువు 7 కిలోలు, ముయాక్ 11, 10 రోజుల తర్వాత మళ్ళీ రావాలి",
+    "expect": {
+      "name": "శ్రావ్య",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "రమ్య, 6 నెలలు, బీపీ 130/90, వాపు లేదు, జ్వరంలేదు, తలనొప్పి ఉంది",
+    "expect": {
+      "name": "రమ్య",
+      "months_pregnant": 6,
+      "bp_systolic": 130,
+      "bp_diastolic": 90,
+      "danger_signs": [
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "కవిత, 7వ నెల, బీపీ 120 80, బరువు ౫౮ కిలోలు, హెచ్‌బి 10.5 కాదు 9.5, వచ్చే నెల 5వ తేదీ",
+    "expect": {
+      "name": "కవిత",
+      "months_pregnant": 7,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "weight_kg": 58,
+      "hb_g_dl": 9.5,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "సునీత 7 నెలల గర్భిణి బీపీ 140/90 కడుపులో బిడ్డ కదలిక తగ్గింది వచ్చే విజిట్ 5 జనవరి",
+    "expect": {
+      "name": "సునీత",
+      "months_pregnant": 7,
+      "bp_systolic": 140,
+      "bp_diastolic": 90,
+      "danger_signs": [
+        "reduced_movement"
+      ],
+      "next_visit": "2027-01-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "లక్ష్మి గర్భిణి, ఏడు నెలలు, ఫిట్స్ వచ్చాయి, కళ్ళు మసకగా ఉన్నాయి",
+    "expect": {
+      "name": "లక్ష్మి",
+      "months_pregnant": 7,
+      "danger_signs": [
+        "blurred_vision",
+        "convulsions"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "సునీత, హెచ్‌బి 9 పాయింట్ 5, టీడీ రెండో డోస్, మూత్రంలో ఆల్బుమిన్ లేదు, కాల్షియం 60 మాత్రలు",
+    "expect": {
+      "name": "సునీత",
+      "hb_g_dl": 9.5,
+      "td_dose": "Td2",
+      "urine_albumin": "nil",
+      "calcium_tablets": 60
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "రవి, మగపిల్లవాడు, 2 సంవత్సరాల 3 నెలలు, బరువు 11 కిలోలు, ముయాక్ 13, రెండు కాళ్ళకు వాపు లేదు, వచ్చే వారం",
+    "expect": {
+      "name": "రవి",
+      "sex": "M",
+      "age_months": 27,
+      "weight_kg": 11,
+      "muac_cm": 13,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "బిడ్డ పేరు హర్ష, తల్లి పేరు సునీత, ఒకటిన్నర సంవత్సరాలు, బరువు పది కిలోలు, రేషన్ ఇవ్వలేదు",
+    "expect": {
+      "name": "హర్ష",
+      "mother_name": "సునీత",
+      "age_months": 18,
+      "weight_kg": 10
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "చిన్ను, పాప, పుట్టిన తేదీ 10 జనవరి 2025, బరువు 9 కిలో 400 గ్రాములు",
+    "expect": {
+      "name": "చిన్ను",
+      "sex": "F",
+      "age_months": 22,
+      "weight_kg": 9.4
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "వచ్చే విజిట్ జనవరి 5న",
+    "expect": {
+      "next_visit": "2027-01-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "తలనొప్పి ఉంది, జ్వరం లేదు",
+    "expect": {
+      "danger_signs": [
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "బీపీ 120 బై 80",
+    "expect": {
+      "bp_systolic": 120,
+      "bp_diastolic": 80
+    }
+  }
+]

@@ -1,0 +1,164 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "ਗੁਰਪ੍ਰੀਤ ਕੌਰ, ਸੱਤ ਮਹੀਨੇ, ਬੀਪੀ 120/80, ਭਾਰ 58 ਕਿੱਲੋ, ਟੀਡੀ ਦਾ ਦੂਜਾ ਟੀਕਾ ਲੱਗ ਗਿਆ",
+    "expect": {
+      "name": "ਗੁਰਪ੍ਰੀਤ ਕੌਰ",
+      "months_pregnant": 7,
+      "weight_kg": 58,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "td_dose": "Td2"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ਹਰਪ੍ਰੀਤ, ਪਤੀ ਕੁਲਦੀਪ, ਉਮਰ 17 ਸਾਲ, 8 ਮਹੀਨੇ, ਬੀਪੀ 150 ਬਾਈ 100, ਐਚਬੀ 9.5, ਮੂੰਹ ਤੇ ਸੋਜ, ਸਿਰ ਦਰਦ ਰਹਿੰਦਾ",
+    "expect": {
+      "name": "ਹਰਪ੍ਰੀਤ",
+      "husband_name": "ਕੁਲਦੀਪ",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ਮਨਦੀਪ, 5 ਮਹੀਨੇ, ਭਾਰ 52 ਨਹੀਂ 54 ਕਿੱਲੋ, ਬੀਪੀ 110/70, ਐਚਬੀ 11.5, ਪਹਿਲਾ ਟੀਕਾ ਲੱਗਾ, ਅਗਲੀ ਵਾਰੀ 15 ਦਸੰਬਰ",
+    "expect": {
+      "name": "ਮਨਦੀਪ",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11.5,
+      "td_dose": "Td1",
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ਹਰਮਨ, 2 ਸਾਲ ਦਾ ਮੁੰਡਾ, ਮਾਂ ਰਾਜਵਿੰਦਰ, ਭਾਰ 9.5 ਕਿੱਲੋ, ਕੱਦ 82 ਸੈਂਟੀਮੀਟਰ, ਮੂਆਕ 12, ਪੰਜੀਰੀ ਦਿੱਤੀ",
+    "expect": {
+      "name": "ਹਰਮਨ",
+      "mother_name": "ਰਾਜਵਿੰਦਰ",
+      "sex": "M",
+      "age_months": 24,
+      "weight_kg": 9.5,
+      "height_cm": 82,
+      "muac_cm": 12,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ਸਿਮਰਨ, ਕੁੜੀ, 18 ਮਹੀਨੇ, ਭਾਰ 7 ਕਿੱਲੋ, ਮੂਆਕ 11, ਅਗਲੀ ਵਾਰੀ 10 ਦਿਨਾਂ ਬਾਅਦ",
+    "expect": {
+      "name": "ਸਿਮਰਨ",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ਜਸਪ੍ਰੀਤ, ੮ ਮਹੀਨੇ, ਬੀਪੀ ੧੪੦/੯੦, ਐਚਬੀ ੮.੫, ਬੁਖਾਰ ਨਹੀਂ, ਸੋਜ ਵੀ ਨਹੀਂ, ਪਰ ਅੱਖਾਂ ਅੱਗੇ ਧੁੰਦਲਾ ਦਿਸਦਾ",
+    "expect": {
+      "name": "ਜਸਪ੍ਰੀਤ",
+      "months_pregnant": 8,
+      "bp_systolic": 140,
+      "bp_diastolic": 90,
+      "hb_g_dl": 8.5,
+      "danger_signs": [
+        "blurred_vision"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ਰਮਨਦੀਪ, ਛੇ ਮਹੀਨੇ, ਭਾਰ 60 ਨਹੀਂ ਨਹੀਂ 57 ਕਿੱਲੋ, ਐਚਬੀ ਦਸ ਪੁਆਇੰਟ ਪੰਜ, ਟੀਡੀ 2 ਲੱਗ ਗਿਆ",
+    "expect": {
+      "name": "ਰਮਨਦੀਪ",
+      "months_pregnant": 6,
+      "weight_kg": 57,
+      "hb_g_dl": 10.5,
+      "td_dose": "Td2"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ਸੁਖਪ੍ਰੀਤ, ਸੱਤਵਾਂ ਮਹੀਨਾ, ਬੀਪੀ 130/85, ਬੱਚੇ ਦੀ ਹਿਲਜੁਲ ਘੱਟ ਹੈ, ਦੌਰੇ ਨਹੀਂ ਪਏ, ਬੂਸਟਰ ਟੀਕਾ ਲੱਗਿਆ, 7 ਦਿਨਾਂ ਬਾਅਦ ਫੇਰ ਆਵਾਂਗੀ",
+    "expect": {
+      "name": "ਸੁਖਪ੍ਰੀਤ",
+      "months_pregnant": 7,
+      "bp_systolic": 130,
+      "bp_diastolic": 85,
+      "td_dose": "Td-Booster",
+      "danger_signs": [
+        "reduced_movement"
+      ],
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ਨਾਂ ਬਲਜੀਤ, ਪਤੀ ਦਾ ਨਾਂ ਸੁਖਵਿੰਦਰ, ਉਮਰ 36, 9 ਮਹੀਨੇ, ਬੀਪੀ 120/80, ਅਗਲੇ ਹਫ਼ਤੇ ਫੇਰ ਆਵਾਂਗੀ",
+    "expect": {
+      "name": "ਬਲਜੀਤ",
+      "husband_name": "ਸੁਖਵਿੰਦਰ",
+      "age_years": 36,
+      "months_pregnant": 9,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ਬੱਚੇ ਦਾ ਨਾਮ ਗੁਰਨੂਰ, ਕੁੜੀ, 1 ਸਾਲ 3 ਮਹੀਨੇ, ਭਾਰ 8 ਕਿੱਲੋ 500 ਗ੍ਰਾਮ, ਅਗਲੀ ਤਰੀਕ 10 ਜਨਵਰੀ",
+    "expect": {
+      "name": "ਗੁਰਨੂਰ",
+      "sex": "F",
+      "age_months": 15,
+      "weight_kg": 8.5,
+      "next_visit": "2027-01-10"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ਅਮਨ, ਮੁੰਡਾ, ਢਾਈ ਸਾਲ, ਭਾਰ ਸਾਢੇ 9 ਕਿੱਲੋ, ਦੋਵਾਂ ਪੈਰਾਂ ਤੇ ਸੋਜ ਹੈ, ਮੂਆਕ 11.2, ਰਾਸ਼ਨ ਨਹੀਂ ਮਿਲਿਆ",
+    "expect": {
+      "name": "ਅਮਨ",
+      "sex": "M",
+      "age_months": 30,
+      "weight_kg": 9.5,
+      "muac_cm": 11.2,
+      "oedema": true
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "17 ਸਾਲ ਦੀ ਉਮਰ, 8 ਮਹੀਨੇ",
+    "expect": {
+      "age_years": 17,
+      "months_pregnant": 8
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ਹਰਮਨ, ਮੁੰਡਾ ਠੀਕ ਹੈ, 2 ਸਾਲ",
+    "expect": {
+      "name": "ਹਰਮਨ",
+      "sex": "M",
+      "age_months": 24
+    }
+  }
+]

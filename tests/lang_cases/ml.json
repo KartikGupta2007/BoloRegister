@@ -1,0 +1,202 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "ബിന്ദു, 7 മാസം, ബിപി 120/80, തൂക്കം 58 കിലോ, ടിഡി 2 എടുത്തു, 30 അയൺ ഗുളിക കൊടുത്തു",
+    "expect": {
+      "name": "ബിന്ദു",
+      "months_pregnant": 7,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "weight_kg": 58,
+      "td_dose": "Td2",
+      "ifa_tablets": 30
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "സൗമ്യ, ഭർത്താവ് രാജേഷ്, പ്രായം 17, എട്ടാം മാസം, ബിപി 150/100, എച്ച്ബി 9.5, മുഖത്ത് നീര്, തലവേദന ഉണ്ട്",
+    "expect": {
+      "name": "സൗമ്യ",
+      "husband_name": "രാജേഷ്",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ശ്രീജ, 5 മാസം, തൂക്കം 52 അല്ല 54, ബിപി 110/70, എച്ച്ബി 11.5, ടിഡി ഒന്നാം ഡോസ്, അടുത്ത സന്ദർശനം 15 ഡിസംബർ",
+    "expect": {
+      "name": "ശ്രീജ",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11.5,
+      "td_dose": "Td1",
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ആദിത്യൻ, ആൺകുട്ടി, 2 വയസ്സ്, അമ്മ ബിന്ദു, തൂക്കം 9.5 കിലോ, ഉയരം 82 സെ.മീ, മുവാക് 12, അമൃതം കൊടുത്തു",
+    "expect": {
+      "name": "ആദിത്യൻ",
+      "mother_name": "ബിന്ദു",
+      "sex": "M",
+      "age_months": 24,
+      "weight_kg": 9.5,
+      "height_cm": 82,
+      "muac_cm": 12,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "അനഘ, പെൺകുട്ടി, 18 മാസം, തൂക്കം 7 കിലോ, മുവാക് 11, 10 ദിവസം കഴിഞ്ഞ് വീണ്ടും വരണം",
+    "expect": {
+      "name": "അനഘ",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ഷീജ, 6 മാസം, ബിപി 130/90, കാലിൽ നീരില്ല, പനി ഇല്ല, തലവേദനയില്ല, കാഴ്ച മങ്ങുന്നു",
+    "expect": {
+      "name": "ഷീജ",
+      "months_pregnant": 6,
+      "bp_systolic": 130,
+      "bp_diastolic": 90,
+      "danger_signs": [
+        "blurred_vision"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ഷീജ, ഏഴാം മാസം, തൂക്കം ൫൮ കിലോ, എച്ച്ബി 10.5 അല്ല 9.5, കുഞ്ഞിന്റെ അനക്കം കുറവാണ്, അടുത്ത മാസം 5-ാം തീയതി",
+    "expect": {
+      "name": "ഷീജ",
+      "months_pregnant": 7,
+      "weight_kg": 58,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "reduced_movement"
+      ],
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ബിന്ദു ഏഴു മാസം ഗർഭിണിയാണ് ഫിറ്റ്സ് വന്നു",
+    "expect": {
+      "name": "ബിന്ദു",
+      "months_pregnant": 7,
+      "danger_signs": [
+        "convulsions"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ബിന്ദു, മൂത്രത്തിൽ ആൽബുമിൻ ഇല്ല, രണ്ടാമത്തെ ടിഡി, കാൽസ്യം 60 ഗുളിക, രക്തസ്രാവം ഉണ്ട്",
+    "expect": {
+      "name": "ബിന്ദു",
+      "urine_albumin": "nil",
+      "td_dose": "Td2",
+      "calcium_tablets": 60,
+      "danger_signs": [
+        "bleeding"
+      ]
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "കുഞ്ഞിന്റെ പേര് ആദിത്യൻ, മോൻ, അമ്മയുടെ പേര് സൗമ്യ, 2 വയസ്സും 3 മാസവും, തൂക്കം പത്ത് കിലോ, കാലിൽ നീരില്ല, അടുത്ത ആഴ്ച",
+    "expect": {
+      "name": "ആദിത്യൻ",
+      "mother_name": "സൗമ്യ",
+      "sex": "M",
+      "age_months": 27,
+      "weight_kg": 10,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "മീനു, പെൺകുഞ്ഞ്, ഒന്നര വയസ്സ്, തൂക്കം ൮.൫ കിലോ, ചുറ്റളവ് 12, അടുത്ത സന്ദർശനം 5 ജനുവരി",
+    "expect": {
+      "name": "മീനു",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 8.5,
+      "muac_cm": 12,
+      "next_visit": "2027-01-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "അനു, പെൺകുട്ടി, 10 മാസം, തൂക്കം 7 കിലോ, അമൃതം കൊടുത്തില്ല, 10 ദിവസത്തിന് ശേഷം",
+    "expect": {
+      "name": "അനു",
+      "sex": "F",
+      "age_months": 10,
+      "weight_kg": 7,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "മീനു, പെൺകുട്ടി, ജനിച്ചത് 10 ജനുവരി 2025, തൂക്കം 9 കിലോ 400 ഗ്രാം",
+    "expect": {
+      "name": "മീനു",
+      "sex": "F",
+      "age_months": 22,
+      "weight_kg": 9.4
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "അടുത്ത സന്ദർശനം ജനുവരി 5-ന്",
+    "expect": {
+      "next_visit": "2027-01-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "തലവേദന ഉണ്ട്, പനി ഇല്ല",
+    "expect": {
+      "danger_signs": [
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "ആദിത്യൻ, രണ്ട് കാലിലും നീരില്ല, അടുത്ത ആഴ്ച",
+    "expect": {
+      "name": "ആദിത്യൻ",
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "ഷീജ, പനിയുണ്ട്",
+    "expect": {
+      "name": "ഷീജ",
+      "danger_signs": [
+        "fever"
+      ]
+    }
+  }
+]

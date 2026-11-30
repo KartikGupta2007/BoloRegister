@@ -1,0 +1,195 @@
+[
+  {
+    "visit_type": "anc",
+    "text": "सुनीता, सात महीने, बीपी 120 बटा 80, वजन 58 किलो, टीडी 2 लग गया, आयरन की 30 गोली दी",
+    "expect": {
+      "name": "सुनीता",
+      "months_pregnant": 7,
+      "bp_systolic": 120,
+      "bp_diastolic": 80,
+      "weight_kg": 58,
+      "td_dose": "Td2",
+      "ifa_tablets": 30
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "पूजा, पति रमेश, उम्र 17 साल, 8 महीने, बीपी 150/100, Hb 9.5, चेहरे पर सूजन, तेज़ सिरदर्द",
+    "expect": {
+      "name": "पूजा",
+      "husband_name": "रमेश",
+      "age_years": 17,
+      "months_pregnant": 8,
+      "bp_systolic": 150,
+      "bp_diastolic": 100,
+      "hb_g_dl": 9.5,
+      "danger_signs": [
+        "swelling",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "कविता, 5 महीने, वजन 52 नहीं 54, बीपी 110 बटा 70, Hb 11, टीडी पहला टीका, अगली विज़िट 15 दिसंबर",
+    "expect": {
+      "name": "कविता",
+      "months_pregnant": 5,
+      "weight_kg": 54,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 11,
+      "td_dose": "Td1",
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "राहुल, 2 साल 3 महीने का लड़का, वजन 10.5 किलो, लंबाई 84 सेमी, MUAC 13, पोषाहार दिया",
+    "expect": {
+      "name": "राहुल",
+      "sex": "M",
+      "age_months": 27,
+      "weight_kg": 10.5,
+      "height_cm": 84,
+      "muac_cm": 13,
+      "thr_given": true
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "अंजलि, लड़की, डेढ़ साल, माँ का नाम पूजा, वजन 7 किलो, MUAC 11, अगली विज़िट 10 दिन बाद",
+    "expect": {
+      "name": "अंजलि",
+      "mother_name": "पूजा",
+      "sex": "F",
+      "age_months": 18,
+      "weight_kg": 7,
+      "muac_cm": 11,
+      "next_visit": "2026-12-08"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "रीना, छठा महीना, बीपी 130 बटा 85, वजन ६२ किलो, सूजन नहीं है, सिरदर्द नहीं, बुखार है",
+    "expect": {
+      "name": "रीना",
+      "months_pregnant": 6,
+      "bp_systolic": 130,
+      "bp_diastolic": 85,
+      "weight_kg": 62,
+      "danger_signs": [
+        "fever"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "मीना देवी, पति सुरेश, उम्र 22 साल, नौ महीने, खून 8 नहीं 7.5, बच्चा कम हिल रहा है, टीडी बूस्टर लगा",
+    "expect": {
+      "name": "मीना देवी",
+      "husband_name": "सुरेश",
+      "age_years": 22,
+      "months_pregnant": 9,
+      "hb_g_dl": 7.5,
+      "td_dose": "Td-Booster",
+      "danger_signs": [
+        "reduced_movement"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "सविता 4 महीने वजन पचपन किलो बीपी एक सौ दस बटा सत्तर हीमोग्लोबिन दस point पांच अगली विज़िट 20 तारीख",
+    "expect": {
+      "name": "सविता",
+      "months_pregnant": 4,
+      "weight_kg": 55,
+      "bp_systolic": 110,
+      "bp_diastolic": 70,
+      "hb_g_dl": 10.5,
+      "next_visit": "2026-12-20"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "सीमा, 8 महीने, बीपी 140/90, खून जा रहा है, सिर में दर्द भी है",
+    "expect": {
+      "name": "सीमा",
+      "months_pregnant": 8,
+      "bp_systolic": 140,
+      "bp_diastolic": 90,
+      "danger_signs": [
+        "bleeding",
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "बच्चा मोनू, 1 साल 8 महीने, लड़का, वजन 8 किलो 400 ग्राम, बांह का घेरा 12.5, पैरों में सूजन नहीं, अगले हफ्ते फिर आना",
+    "expect": {
+      "name": "मोनू",
+      "sex": "M",
+      "age_months": 20,
+      "weight_kg": 8.4,
+      "muac_cm": 12.5,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "child",
+    "text": "गुड़िया लड़की २ साल ६ महीने वजन ९.८ किलो MUAC ११.२ अगली विज़िट ५ दिसंबर",
+    "expect": {
+      "name": "गुड़िया",
+      "sex": "F",
+      "age_months": 30,
+      "weight_kg": 9.8,
+      "muac_cm": 11.2,
+      "next_visit": "2026-12-05"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "सिरदर्द है बुखार नहीं",
+    "expect": {
+      "danger_signs": [
+        "headache"
+      ]
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "पहला टीका लगा, अगली विज़िट 15 दिसंबर",
+    "expect": {
+      "td_dose": "Td1",
+      "next_visit": "2026-12-15"
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "रीना 17 साल की उम्र 8 महीने",
+    "expect": {
+      "name": "रीना",
+      "age_years": 17,
+      "months_pregnant": 8
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "naam Sunita, nahi, Sunaina, 7 mahine",
+    "expect": {
+      "name": "Sunaina",
+      "months_pregnant": 7
+    }
+  },
+  {
+    "visit_type": "anc",
+    "text": "बीपी 140 बटा अं 90, वजन 58 58 किलो",
+    "expect": {
+      "bp_systolic": 140,
+      "bp_diastolic": 90,
+      "weight_kg": 58
+    }
+  }
+]
