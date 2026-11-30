@@ -72,19 +72,14 @@ The mic needs `https://` or `localhost`. On a phone, use the deployed link or an
 
 ```mermaid
 flowchart LR
-    A["Worker speaks<br/>(10 languages)"] --> B["Chrome speech<br/>to text"]
-    B --> C["Transcript<br/>she can edit"]
-    C --> D{"Extractor"}
-    D -->|"default, no key"| E["Rule parser<br/>+ language word lists"]
-    D -->|"optional API key"| F["Claude"]
-    F -.->|"on any error"| E
-    E --> G["Register row"]
-    F --> G
-    G --> H["Risk rules<br/>BP, anaemia, danger signs,<br/>malnutrition"]
-    H --> I["She checks<br/>and saves"]
-    I --> J[("Phone queue<br/>works offline")]
-    J --> K[("FastAPI<br/>+ SQLite")]
-    K --> L["Printable register<br/>and CSV"]
+    A["Worker speaks<br/>10 languages"] --> B["Transcript<br/>she can edit"]
+    B --> C{"Extractor"}
+    C -->|"default"| D["Rule parser<br/>no key"]
+    C -->|"optional key"| E["Claude"]
+    D --> F["Register row<br/>+ risk flags"]
+    E --> F
+    F --> G["She checks, saves<br/>works offline"]
+    G --> H[("Register<br/>print, CSV")]
 ```
 
 - **Phone app:** one HTML page, plain JavaScript, a service worker for offline use. No build step.
