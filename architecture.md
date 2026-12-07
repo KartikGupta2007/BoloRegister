@@ -34,7 +34,7 @@ flowchart LR
   subgraph Server["Docker: FastAPI + uvicorn x4"]
     API[REST API] --> EX{Extractor}
     EX -->|default, keyless| RULES[Rule parser<br/>+ per-language lexicons]
-    EX -->|if ANTHROPIC_API_KEY| LLM[Claude, structured output]
+    EX -->|if ANTHROPIC_API_KEY| LLM[Claude router<br/>Haiku, Opus if unsure]
     LLM -. error / busy .-> RULES
     API --> RISK[Risk rules<br/>MoHFW / MoWCD / WHO]
     API --> DB[(SQLite, WAL)]
@@ -53,7 +53,7 @@ flowchart LR
 | API | FastAPI, uvicorn (4 processes) | [app/main.py](app/main.py) | Auth, extract, check, save, list, CSV export, serves the app |
 | Visit schemas | Python dict | [app/schemas.py](app/schemas.py) | One source of truth for fields, units, ranges, and Hindi/English spoken keywords. Other languages' keywords merge in from [app/lexicon/](app/lexicon/). The parser, LLM schema, validation and UI all read it |
 | Rule parser | Python stdlib | [app/parser.py](app/parser.py) | Transcript to fields with no key and no network |
-| LLM extractor (optional) | Anthropic SDK, `claude-opus-5-5` | [app/llm.py](app/llm.py) | Better handling of free word order and names mid-sentence |
+| LLM extractor (optional) | Anthropic SDK, `claude-haiku-5-5` routed to `claude-opus-5-5` | [app/llm.py](app/llm.py) | Better handling of free word order, names mid-sentence and number words |
 | Validation and risk | Python | [app/risk.py](app/risk.py), [app/who_wfa.py](app/who_wfa.py) | Type and range checks, risk flags with a code plus Hindi and English text; the app shows each flag in the worker's language by its code |
 | Storage and auth | SQLite (WAL), PBKDF2 | [app/db.py](app/db.py) | Workers, sessions, visits |
 
@@ -170,12 +170,19 @@ Modelled on dictation apps like Wispr Flow: speaking must never "break" the visi
 
 ### 4.3 Claude extractor (optional, `ANTHROPIC_API_KEY`)
 
-- `claude-opus-5-5` with **structured outputs**: a JSON schema generated from [app/schemas.py](app/schemas.py), with every field nullable. `effort: low` keeps latency down. Server-side refusal fallback is on (`fallbacks: "default"`).
+- **Extraction is a tool call.** The tool `fill_register_row` has a strict JSON schema generated from [app/schemas.py](app/schemas.py), with every field nullable, plus an `unclear` list where the model quotes what it could not place. `tool_choice` stays `auto`, because Opus 5.5 rejects forced tool use; the prompt asks for the call and `strict: true` guarantees the schema. `effort: low` keeps latency down.
+- **Routing.** The rule parser runs first, because it is free. Then `claude-haiku-5-5` fills the row. Its row is used unless one of these is true; then `claude-opus-5-5` fills the row again:
+  - it disagrees with the rule parser on a field the parser found (two independent extractors agreeing is the confidence signal);
+  - its `unclear` list is not empty;
+  - a value fails the range checks;
+  - it made no tool call, or it refused.
+  Fields that only the model found do not trigger escalation: free word order is where it beats the rules. The escalation log names fields, never values. Opus has server-side refusal fallback on (`fallbacks: "default"`); Haiku has none.
+- **Benchmark.** [scripts/bench_models.py](scripts/bench_models.py) runs the rule parser, Haiku 5.5, Sonnet 5.5, Opus 5.5 and two routers (Haiku, then Sonnet or Opus) on 32 labelled Hinglish notes in [scripts/hinglish_cases.json](scripts/hinglish_cases.json). It reports field accuracy, rows fully right, invented fields, median and p90 latency, and cost per 1,000 visits from the API's token counts. The router rows reuse the same API calls, so one run cost $0.82. The notes are typed, not real speech-recognition output.
+- **Result (7 Dec 2026).** Rule parser 90.0% of 170 fields; Haiku 5.5, Sonnet 5.5 and Opus 5.5 all 100.0%. Cost per 1,000 visits: Haiku $0.47, Sonnet $8.34, Opus $16.95, router to Opus $5.61. The router escalated 9 of 32 notes and changed no answer, because Haiku was already right. On this set Haiku alone is the best choice; routing needs notes the small model gets wrong to pay off. Full table in the [README](README.md#model-routing-and-benchmark).
 - The prompt forbids guessing: a field is null unless it was said.
-- **Failure is never fatal.** Any of these falls back to the rule parser, and the response says which engine ran:
+- **Failure is never fatal.** Any of these falls back to the rule parser, and the response says which engine and model ran:
   - rate limit, API error, or network error;
-  - refusal or `max_tokens`;
-  - unparsable output;
+  - neither model gives a usable tool call (refusal, `max_tokens`, or no call);
   - no LLM slot free within 3 s.
 - **Concurrency cap:** 16 in-flight calls per worker process (`LLM_MAX_CONCURRENCY`), so a burst of 200 users cannot pile up unbounded requests.
 - The model only extracts. Validation and risk flags run on its output exactly as on the rule parser's.
@@ -315,7 +322,8 @@ Setup: Apple M3, 8 cores. The client runs on the same machine, across 8 processe
 app/            FastAPI app: main.py, parser.py, llm.py, risk.py, schemas.py, db.py, who_wfa.py, lexicon/
 static/         Phone app: index.html, app.js, styles.css, sw.js, i18n/
 tests/          pytest: parser cases, risk rules, end-to-end API flow, 10 languages, garbled-speech fuzzing
-scripts/        loadtest.py (200 concurrent users), eval_parser.py (accuracy on research utterances)
+scripts/        loadtest.py (200 concurrent users), eval_parser.py (accuracy on research utterances),
+                bench_models.py (rules vs Claude models vs router on Hinglish notes)
 research/       evidence.md (problem), domain.md (fields, thresholds, utterances), tech.md (speech, compliance)
 Dockerfile, docker-compose.yml, render.yaml
 docs/           README images
@@ -323,8 +331,9 @@ docs/           README images
 
 ```bash
 docker compose up --build                             # http://localhost:8000, no keys needed
-pip install -r requirements-dev.txt && pytest -q      # 167 tests
+pip install -r requirements-dev.txt && pytest -q      # 178 tests
 python scripts/eval_parser.py                         # parser field accuracy
+python scripts/bench_models.py                        # accuracy, latency, cost per model (needs a key for the models)
 python scripts/loadtest.py --base http://localhost:8000 --users 200 --duration 60 --think 3
 ```
 

@@ -100,15 +100,17 @@ def schemas():
 
 @app.post("/api/extract")
 async def extract(body: ExtractIn, worker: dict = Depends(current_worker)):
-    raw, engine, unplaced = await llm.extract(body.visit_type, body.transcript), "llm", []
-    if raw is None:
-        try:
-            parsed = parser.extract(body.visit_type, body.transcript)
-        except Exception:  # a sentence the parser can't handle must not block the visit: she fills the form by hand
-            log.exception("parser failed")
-            parsed = {"fields": {}, "unplaced": []}
-        raw, engine, unplaced = parsed["fields"], "rules", parsed["unplaced"]
-    return {**_review(body.visit_type, raw), "engine": engine, "unplaced": unplaced}
+    try:  # the rules run first: they are free, and the LLM router checks its answer against them
+        parsed = parser.extract(body.visit_type, body.transcript)
+    except Exception:  # a sentence the parser can't handle must not block the visit: she fills the form by hand
+        log.exception("parser failed")
+        parsed = {"fields": {}, "unplaced": []}
+    rules, _ = clean_fields(body.visit_type, parsed["fields"])
+    got = await llm.extract(body.visit_type, body.transcript, rules)
+    if got:
+        return {**_review(body.visit_type, got["fields"]), "engine": "llm", "model": got["model"], "unplaced": []}
+    return {**_review(body.visit_type, parsed["fields"]), "engine": "rules", "model": None,
+            "unplaced": parsed["unplaced"]}
 
 
 @app.post("/api/check")

@@ -75,7 +75,7 @@ flowchart LR
     A["Worker speaks<br/>10 languages"] --> B["Transcript<br/>she can edit"]
     B --> C{"Extractor"}
     C -->|"default"| D["Rule parser<br/>no key"]
-    C -->|"optional key"| E["Claude"]
+    C -->|"optional key"| E["Claude<br/>Haiku, Opus if unsure"]
     D --> F["Register row<br/>+ risk flags"]
     E --> F
     F --> G["She checks, saves<br/>works offline"]
@@ -84,7 +84,7 @@ flowchart LR
 
 - **Phone app:** one HTML page, plain JavaScript, a service worker for offline use. No build step.
 - **Server:** FastAPI and SQLite in one Docker container. PINs hashed with PBKDF2, and each worker sees only their own visits.
-- **Extraction:** the keyless rule parser works out of the box. With `ANTHROPIC_API_KEY` set, Claude fills the row, and the rule parser takes over on any error.
+- **Extraction:** the keyless rule parser works out of the box. With `ANTHROPIC_API_KEY` set, Claude Haiku 5.5 fills the row through a tool call. If it disagrees with the rule parser, marks something unclear, or gives a value out of range, Claude Opus 5.5 fills the row again. The rule parser takes over on any error.
 - **Checks:** the server validates every value again and works out the risk flags. Flags are prompts for the worker, not diagnoses.
 
 Design, data model and scaling: [architecture.md](architecture.md).
@@ -162,25 +162,51 @@ All optional. The app starts with no `.env` file. To change a setting, copy `.en
 
 | Variable | Default | Effect |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | empty | Claude (`claude-opus-5-5`) fills the row. Empty means the keyless rule parser. |
+| `ANTHROPIC_API_KEY` | empty | Claude fills the row: `claude-haiku-5-5`, then `claude-opus-5-5` when unsure. Empty means the keyless rule parser. |
 | `PORT` | `8000` | Host port for `docker compose` |
 | `WORKERS` | `4` | uvicorn worker processes (`render.yaml` sets 1) |
 | `SEED_DEMO` | `1` | Creates the 200 demo workers on first start |
+
+## Model routing and benchmark
+
+With `ANTHROPIC_API_KEY` set, extraction runs as a tool call: `fill_register_row`, with a strict JSON schema built from the register's fields. The rule parser runs first, because it is free. Claude Haiku 5.5 then fills the row. Claude Opus 5.5 fills it again only when Haiku:
+
+- disagrees with the rule parser on a field the parser found;
+- marks part of the note as unclear;
+- gives a value outside the field's range;
+- makes no tool call.
+
+[`scripts/bench_models.py`](scripts/bench_models.py) scores every engine on 32 labelled Hinglish visit notes ([`scripts/hinglish_cases.json`](scripts/hinglish_cases.json)). 11 notes are clear. 21 are hard: Hindi number words in Latin letters ("ek sau chalis by nabbe"), corrections ("52 nahi 54"), misheard words ("bee pee 140 bye 90"), relative dates and negations. Results from 7 Dec 2026, 170 expected fields:
+
+| Engine | Field accuracy | Rows fully right | Invented fields | Median latency | p90 latency | Cost per 1,000 visits |
+|---|---|---|---|---|---|---|
+| Rule parser (no key) | 90.0% | 22/32 | 1 | 2 ms | 2 ms | $0.00 |
+| Haiku 5.5 | 100.0% | 32/32 | 0 | 3.03 s | 7.31 s | $0.47 |
+| Sonnet 5.5 | 100.0% | 32/32 | 0 | 3.00 s | 3.62 s | $8.34 |
+| Opus 5.5 | 100.0% | 32/32 | 0 | 3.86 s | 4.86 s | $16.95 |
+| Router: Haiku 5.5, Sonnet 5.5 when unsure | 100.0% | 32/32 | 0 | 4.68 s | 7.31 s | $2.91 |
+| Router: Haiku 5.5, Opus 5.5 when unsure | 100.0% | 32/32 | 0 | 4.70 s | 8.19 s | $5.61 |
+
+**What it shows.** On these notes, Haiku alone is as accurate as Opus at about 1/36 of the cost. The router sent 9 of 32 notes to the bigger model (1 of 11 clear, 8 of 21 hard) and changed no answer, because Haiku was already right. Each of those escalations came from a rule-parser mistake (the parser gets 10 of these notes wrong) or from Haiku marking something unclear. Routing pays only on notes the small model gets wrong, so the next test set needs real speech-recognition output, longer visits and mixed scripts.
+
+Limits: the notes were typed for this benchmark, not recorded in the field. Latency comes from one run with 4 calls at a time. The router rows reuse the single-model calls, so the whole run cost $0.82.
 
 ## Develop and verify
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/uvicorn app.main:app --reload                        # http://localhost:8000
-.venv/bin/pytest -q                                            # 167 tests: parser, risk rules, API, 10 languages, garbled speech
+.venv/bin/pytest -q                                            # 178 tests: parser, risk rules, API, routing, 10 languages, garbled speech
 TEST_LANGS=ta,te .venv/bin/pytest -q tests/test_languages.py   # one or more languages only
 .venv/bin/python scripts/eval_parser.py -v                     # parser accuracy on 25 research visit notes
+.venv/bin/python scripts/bench_models.py -v                    # rules vs Haiku, Sonnet, Opus and the router on 32 Hinglish notes
 .venv/bin/python scripts/loadtest.py --base http://localhost:8000 --users 200 --duration 60 --think 3
 ```
 
 | Measure | Result |
 |---|---|
 | Parser field accuracy | **98.2%** (112 of 114 fields) on 25 Hindi and Hinglish visit notes. Optimistic: the parser was tuned on the patterns they exposed. |
+| 32 Hinglish notes ([benchmark](#model-routing-and-benchmark)) | Rule parser **90.0%** (153 of 170 fields); Haiku, Sonnet and Opus 5.5 **100.0%** |
 | 200 workers at once, 60× a realistic visit rate | **0 errors**, extract p95 under 10 ms |
 | Garbled speech | 1,500 random sentences per register, no crash |
 
@@ -191,12 +217,12 @@ app/                FastAPI server
   main.py           API routes, auth, health check
   parser.py         keyless rule parser
   lexicon/          word lists for 9 Indian languages
-  llm.py            optional Claude extractor
+  llm.py            optional Claude extractor with model routing
   risk.py           risk rules; who_wfa.py has the WHO weight-for-age tables
   db.py             SQLite, PIN hashing, demo workers
 static/             phone app: index.html, app.js, styles.css, sw.js, i18n/
 tests/              pytest, including tests/lang_cases/ for every language
-scripts/            loadtest.py, eval_parser.py
+scripts/            loadtest.py, eval_parser.py, bench_models.py
 research/           evidence, domain rules, speech technology notes
 docs/               README images
 ```
