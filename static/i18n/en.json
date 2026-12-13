@@ -208,11 +208,11 @@
   "sup.overdue": "{n} visits overdue in your area",
   "sup.by": "{name}'s visit",
   "sup.empty": "No high-risk women or children right now.",
-  "rec.wispr": "Use Wispr Flow? Click here and dictate: the row fills by itself.",
   "ui.simple": "Simple",
   "ui.rich": "Detailed",
   "ui.switch": "Switch between the simple and the detailed view",
   "home.week": "Last 7 days",
   "sc.title": "She says it once. The register fills itself.",
-  "sc.note": "Filled on the phone in about 15 ms. Works with no internet."
+  "sc.note": "Filled on the phone in about 15 ms. Works with no internet.",
+  "rec.dictate": "Using your keyboard's mic? Tap here and speak: the row fills by itself."
 }

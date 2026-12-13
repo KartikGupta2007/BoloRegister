@@ -901,7 +901,7 @@ $('#undo').addEventListener('click', () => {
 let dictated;
 $('#transcript').addEventListener('input', (e) => {
   M.segs = []; showUndo();
-  // Wispr Flow (and other dictation apps) drop a whole cleaned-up sentence in at once: fill the row without a tap
+  // keyboard dictation (Gboard voice typing, iPhone dictation, Wispr Flow) drops a whole sentence in at once: fill the row without a tap
   const burst = e.inputType === 'insertFromPaste' || e.inputType === 'insertReplacementText' || (e.data || '').length >= 12;
   clearTimeout(dictated);
   if (burst && !M.want) dictated = setTimeout(() => { if ($('#transcript').value.trim()) fill(); }, 700);

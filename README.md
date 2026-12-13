@@ -7,10 +7,14 @@
 **A voice-first register for India's ASHA and Anganwadi workers.**<br>
 Say the home visit once, in your own language. The register row fills itself, and risks are flagged before she leaves the house.
 
+**Live app:** [boloregister.onrender.com](https://boloregister.onrender.com) (free hosting: the first load can take about a minute)<br>
+**Pitch deck:** [full, 20 slides](finale/BoloRegister_finale.pptx) and [Round 2, 11 slides](finale/BoloRegister_round2.pptx)<br>
+**Try it:** tap "Try it as an ASHA worker". No sign-up, no API key.
+
 [![No API key needed](https://img.shields.io/badge/API%20key-not%20needed-0e7a4b)](#run-it-one-command-no-keys)
 [![docker compose up](https://img.shields.io/badge/docker%20compose-up-a1125a?logo=docker&logoColor=white)](#run-it-one-command-no-keys)
 [![10 languages](https://img.shields.io/badge/languages-10-a1125a)](#languages)
-[![204 tests passing](https://img.shields.io/badge/tests-204%20passing-0e7a4b)](#develop-and-verify)
+[![208 tests passing](https://img.shields.io/badge/tests-208%20passing-0e7a4b)](#develop-and-verify)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-172036?logo=python&logoColor=white)](requirements.txt)
 [![FastAPI](https://img.shields.io/badge/FastAPI-SQLite-172036?logo=fastapi&logoColor=white)](app/main.py)
 
@@ -94,9 +98,9 @@ flowchart LR
 
 Design, data model and scaling: [architecture.md](architecture.md).
 
-## Works with Wispr Flow
+## Works with keyboard dictation
 
-Dictate into the visit's text box with [Wispr Flow](https://wisprflow.ai) and the row fills by itself: when a whole sentence lands at once (Wispr Flow's insert, or a paste), the app parses it after 0.7 s without a tap. Wispr Flow cleans the words and resolves "actually" corrections; BoloRegister turns the text into the register row, the danger flags and the read-back. Our own mic, offline speech and the phone call cover workers without Wispr Flow.
+Speak into the visit's text box with any dictation keyboard (Gboard voice typing on Android, iPhone dictation, or [Wispr Flow](https://wisprflow.ai) on a laptop) and the row fills by itself: when a whole sentence lands at once, the app parses it after 0.7 s without a tap. Our own mic, offline speech and the phone call work without any of them.
 
 ## A mic that keeps going when speech does not
 
@@ -229,7 +233,7 @@ Limits: the notes were typed for this benchmark, not recorded in the field. Late
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/uvicorn app.main:app --reload                        # http://localhost:8000
-.venv/bin/pytest -q                                            # 204 tests: parser, risk rules, API, routing, speech, phone call tools, 10 languages, garbled speech, Python vs JS parser on 3,851 cases (needs node)
+.venv/bin/pytest -q                                            # 208 tests: parser, risk rules, API, routing, speech, phone call tools, 10 languages, garbled speech, Python vs JS parser on 3,851 cases (needs node)
 TEST_LANGS=ta,te .venv/bin/pytest -q tests/test_languages.py   # one or more languages only
 .venv/bin/python scripts/eval_parser.py -v                     # parser accuracy on 25 research visit notes
 .venv/bin/python scripts/bench_models.py -v                    # rules vs Haiku, Sonnet, Opus and the router on 32 Hinglish notes
@@ -259,7 +263,7 @@ static/             phone app: index.html, app.js, rules.js (offline copy of the
 tests/              pytest, including tests/lang_cases/ for every language
 scripts/            loadtest.py, eval_parser.py, bench_models.py, bolna_agent.py (creates the voice agent)
 research/           evidence, domain rules, speech technology, worker pain, market notes
-finale/             Round 3 pitch deck
+finale/             Pitch decks: full (20 slides) and Round 2 (11 slides)
 docs/               README images
 ```
 

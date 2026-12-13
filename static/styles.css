@@ -283,7 +283,7 @@ tr.risk-medium td:first-child { box-shadow: inset 4px 0 0 var(--med); }
   th { position: static; background: #eee; }
 }
 #call-form label { margin: 14px 0; }
-.t-label small.wispr { display: block; margin-top: 4px; color: var(--rani, #a1125a); }
+.t-label small.dictate { display: block; margin-top: 4px; color: var(--rani, #a1125a); }
 
 /* ---------- Simple / Detailed switch ---------- */
 .ui-toggle { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .35);
