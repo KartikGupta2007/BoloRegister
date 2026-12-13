@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import os
 import random
+from datetime import datetime, timedelta
 import statistics
 import time
 import uuid
@@ -30,6 +31,11 @@ UTTERANCES = {
 
 def account(idx):
     return (f"asha{idx:03d}", "anc") if idx <= 150 else (f"aww{idx - 150:03d}", "child")
+
+
+def spread():  # a visit some time in the last two weeks, during working hours, so the register looks lived-in
+    d = datetime.now() - timedelta(days=random.randint(0, 13))
+    return d.replace(hour=random.randint(8, 17), minute=random.randint(0, 59), second=0, microsecond=0).isoformat()
 
 
 async def run_slice(ids, base, duration, think):
@@ -62,7 +68,7 @@ async def run_slice(ids, base, duration, think):
             if ex is not None:
                 await timed("save", client.post("/api/visits", headers=h, json={
                     "id": str(uuid.uuid4()), "visit_type": vt, "transcript": "load test", "engine": "rules",
-                    "fields": ex.json()["fields"], "recorded_at": "2026-11-28T10:00:00"}))
+                    "fields": ex.json()["fields"], "recorded_at": spread()}))
             await timed("list", client.get("/api/visits?limit=15", headers=h))
             if think:
                 await asyncio.sleep(min(random.expovariate(1 / think), deadline - time.perf_counter()) if

@@ -42,7 +42,7 @@ NOT = re.compile(WORD.format("नहीं|नही|मत|गलत|रुक�
 NEW_ENTRY = re.compile(r"नई|नया|नहीं एंट्री|एंथी|nayi|nai entry|new", re.I)  # phone audio mangles "नई एंट्री"
 OLD_ENTRY = re.compile(r"पुरानी|purani|old entry|update", re.I)  # not "बदल": a child may be called Badal
 ENTRY = re.compile(r"एंट्री|इंट्री|एंथी|विज़िट|विजिट|entry|entri|visit", re.I)
-NOT_A_NAME = re.compile(r"^(?:हाँ|हां|जी|नमस्ते|हेलो|hello|hi|haan|ha|ji|ok|okay|ठीक|दीदी|didi)(?:\s|$)|visit|विज़िट|विजिट|likhw|लिखवा|entry|एंट्री", re.I)
+NOT_A_NAME = re.compile(r"^(?:हाँ|हां|जी|नमस्ते|हेलो|hello|hi|haan|ha|ji|ok|okay|ठीक|दीदी|didi|पता|pata|patа|मालूम|maloom|malum|नहीं|nahi)(?:\s|$)|visit|विज़िट|विजिट|likhw|लिखवा|entry|एंट्री", re.I)
 START = {"anc": "बताइए, किसकी विज़िट है: नाम, पति का नाम, महीना, बीपी, हीमोग्लोबिन, जो भी देखा।",
          "child": "बताइए, बच्चे का नाम, माँ का नाम, उम्र और वजन।"}
 UNITS = {"years": "साल", "months": "महीने", "kg": "किलो", "cm": "सेंटीमीटर"}
@@ -230,8 +230,9 @@ def listen(body: Heard):
             raw = {}
         new, _ = clean_fields(c["vt"], raw)
         bad = {k: v for k, v in raw.items() if k not in new and k != "name"}  # heard, but impossible (48 kg child)
-        if NOT_A_NAME.search(str(new.get("name", ""))):
-            new.pop("name")  # "हाँ जी", "aaj ki visit likhwani hai" parse as names
+        for k in ("name", "husband_name", "mother_name"):
+            if NOT_A_NAME.search(str(new.get(k, ""))):
+                new.pop(k)  # "हाँ जी", "aaj ki visit likhwani hai", "pata nahi" parse as names
         if c["ask"] in ("husband_name", "mother_name") and c["ask"] not in new and "name" in new:
             new[c["ask"]] = new.pop("name")  # "रमेश" right after "पति का नाम?" is the husband, not a new name
         known = c["fields"].get("name")
@@ -517,8 +518,14 @@ def _write(c: dict, fields: dict) -> dict:
     with db.connect() as con:
         if c["edit"]:
             old = con.execute("SELECT fields_json FROM visits WHERE id = ? AND worker_id = ?", (c["edit"], wid)).fetchone()
-            con.execute("UPDATE visits SET fields_json = ?, flags_json = ?, engine = 'call' WHERE id = ? AND worker_id = ?",
-                        (json.dumps(fields, ensure_ascii=False), json.dumps(flags, ensure_ascii=False), c["edit"], wid))
+            before = json.loads(old["fields_json"]) if old else {}
+            nv = str(fields.get("next_visit") or "")[:10]
+            if nv and nv == str(before.get("next_visit") or "")[:10] and nv <= date.today().isoformat():
+                fields = {k: v for k, v in fields.items() if k != "next_visit"}  # she has just seen her: that due date is met
+            # updated on a call today: the row moves to today; the old values stay in visit_edits
+            con.execute("UPDATE visits SET fields_json = ?, flags_json = ?, engine = 'call', recorded_at = ? WHERE id = ? AND worker_id = ?",
+                        (json.dumps(fields, ensure_ascii=False), json.dumps(flags, ensure_ascii=False),
+                         datetime.now(timezone.utc).isoformat(), c["edit"], wid))
             con.execute("INSERT INTO visit_edits (visit_id, worker_id, before_json, after_json, via) VALUES (?,?,?,?,'call')",
                         (c["edit"], wid, old["fields_json"] if old else "{}", json.dumps(fields, ensure_ascii=False)))
         else:

@@ -248,3 +248,23 @@ def test_she_can_ask_for_a_report_on_the_call(c):
     assert len(r["people"]) == 2 and r["say"].startswith("आपकी कुल ")  # seeded: रीना, पूजा, कमला
     r = tool(c, "report", call_id=call_id, ask="खतरे वाली कौन कौन हैं")
     assert r["people"] and all(":" in p for p in r["people"]) and "पूजा" not in " ".join(r["people"])  # पूजा is fine
+
+
+def test_updating_an_old_entry_on_a_call_dates_it_today(c):
+    from app import db
+    from app.calls import _write
+    with db.connect() as con:
+        wid = con.execute("SELECT id FROM workers LIMIT 1").fetchone()["id"]
+        con.execute("INSERT INTO visits (id, worker_id, visit_type, transcript, fields_json, flags_json, engine, recorded_at)"
+                    " VALUES ('v-old-edit-1', ?, 'anc', '', ?, '[]', 'rules', '2026-11-28T10:00:00')",
+                    (wid, json.dumps({"name": "रीना", "next_visit": "2026-12-05"}, ensure_ascii=False)))
+    _write({"vt": "anc", "worker": {"id": wid}, "edit": "v-old-edit-1", "heard": {}, "said": []},
+           {"name": "रीना", "weight_kg": 60, "next_visit": "2026-12-05"})
+    with db.connect() as con:
+        r = con.execute("SELECT fields_json, recorded_at FROM visits WHERE id = 'v-old-edit-1'").fetchone()
+    assert r["recorded_at"][:10] >= "2026-12-13" and "next_visit" not in json.loads(r["fields_json"])  # seen today: not overdue
+
+
+def test_pata_nahi_is_not_a_name():
+    from app.calls import NOT_A_NAME
+    assert NOT_A_NAME.search("पता") and NOT_A_NAME.search("pata nahi") and not NOT_A_NAME.search("पूजा")
