@@ -43,6 +43,8 @@ save_visit with confirmed=true and her exact reply in her_words, tell her it is 
 call listen with her correction.
 - She can change anything, any number of times, at any point in the call.
 - If she asks whose visit is due or pending today ("आज किसकी विज़िट है?"), call due_visits and read her the list.
+- If she asks for a report, a count or a list of her women or children ("3 नाम बताओ", "खतरे वाली कौन हैं", "इस हफ्ते \
+कितनी एंट्री"), call report with her words in ask and read her the answer. Never make up names or numbers.
 - To change an old entry: ask whose it is and call find_visit with the name and pick="". If it found one, tell her \
 what it holds, then take her changes through listen. If it offers several (`choices`), read them out and ask which one; \
 then call find_visit again with the same name and pick = her answer in her words ("दूसरी", "7 महीने वाली", "रमेश वाली"). \
@@ -73,6 +75,10 @@ TOOLS = [
          ["call_id", "name", "pick"], "/api/call/find", pre="एक मिनट, देखती हूँ।"),
     tool("due_visits", "Who is due for a visit today or overdue, from her own register. Call when she asks.",
          {"call_id": CALL_ID}, ["call_id"], "/api/call/due", pre="एक मिनट, देखती हूँ।"),
+    tool("report", "Her register as a spoken report: counts, and the newest names (only high-risk if she asks). "
+         "Call when she asks for a report, a count or a list of names.",
+         {"call_id": CALL_ID, "ask": {"type": "string", "description": "Her request in her words, e.g. '3 नाम बताओ'"}},
+         ["call_id", "ask"], "/api/call/report", pre="एक मिनट, देखती हूँ।"),
     tool("save_visit", "Save the entry. Only after you read the summary back and she clearly said yes.",
          {"call_id": CALL_ID, "confirmed": {"type": "boolean", "description": "true only if she said yes"},
           "her_words": {"type": "string", "description": "Her exact reply to the read-back, as heard"}},

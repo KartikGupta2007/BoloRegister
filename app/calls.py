@@ -429,6 +429,55 @@ def due_visits(body: Due):
     return {"due": late[:5], "say": f"आज {len(late)} विज़िट बाकी हैं: {names}।{more}"}
 
 
+class Report(BaseModel):
+    call_id: str = Field(max_length=20)
+    ask: str = Field(default="", max_length=200)  # her request: "3 नाम बताओ", "खतरे वाली", "इस हफ्ते कितनी"
+
+
+RISKY = re.compile(r"खतर|जोखिम|रिस्क|risk|high|danger|khatr|serious|गंभीर", re.I)
+
+
+@router.post("/api/call/report", dependencies=[Depends(tool_auth)])
+def report(body: Report):
+    """Her register, spoken: how many visits, and the newest N people (only high-risk ones if she asks)."""
+    from .due import person
+    c = _call(body.call_id)
+    if not c:
+        return SORRY
+    with db.connect() as con:
+        rows = con.execute("SELECT visit_type, fields_json, flags_json, recorded_at FROM visits WHERE worker_id = ? "
+                           "ORDER BY recorded_at DESC LIMIT 2000", (c["worker"]["id"],)).fetchall()
+    nums = [t.num for t in parser.tokenize(body.ask) if t.num is not None]
+    n = int(min(max(nums[0], 1), 10)) if nums else 3
+    risky = bool(RISKY.search(body.ask))
+    today = date.today().isoformat()
+    week = sum(r["recorded_at"][:10] >= date.fromordinal(date.today().toordinal() - 6).isoformat() for r in rows)
+    seen, people = set(), []
+    for r in rows:  # newest visit of each person
+        f = json.loads(r["fields_json"])
+        k = (r["visit_type"], *person(f))
+        if not f.get("name") or k in seen:
+            continue
+        seen.add(k)
+        flags = [x for x in json.loads(r["flags_json"]) if x.get("level") == "high"]
+        if risky and not flags:
+            continue
+        other = f.get("husband_name") and f"पति {f['husband_name']}" or f.get("mother_name") and f"माँ {f['mother_name']}"
+        d = datetime.fromisoformat(r["recorded_at"][:19])
+        line = f"{f['name']}{f' ({other})' if other else ''}, {d.day} {MONTHS[d.month - 1]}"
+        if flags:
+            line += ": " + ", ".join(x["hi"] for x in flags[:2])
+        people.append(line)
+    total_risk = sum(1 for r in rows if any(x.get("level") == "high" for x in json.loads(r["flags_json"])))
+    head = (f"आपकी कुल {len(rows)} एंट्री हैं, आज {sum(r['recorded_at'][:10] == today for r in rows)}, "
+            f"इस हफ्ते {week}। ज़्यादा जोखिम वाली {total_risk}।")
+    if not people:
+        return {"people": [], "say": head + (" अभी कोई ज़्यादा जोखिम वाली नहीं।" if risky else "")}
+    kind = "ज़्यादा जोखिम वाली" if risky else "हाल की"
+    listed = "; ".join(people[:n])
+    return {"people": people[:n], "say": f"{head} {kind} {min(n, len(people))}: {listed}।"}
+
+
 class Confirm(BaseModel):
     call_id: str = Field(max_length=20)
     confirmed: bool = False
