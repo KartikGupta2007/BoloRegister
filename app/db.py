@@ -97,6 +97,12 @@ def _init(seed_demo: bool) -> None:
                 rows.append((f"{role}{n:03d}", f"{_FIRST[i % 10]} {_LAST[i % 5]}", role, _VILLAGES[i % 8], salt, pin_hash))
             # OR IGNORE: several uvicorn workers may run init at the same moment
             con.executemany("INSERT OR IGNORE INTO workers VALUES (?,?,?,?,?,?)", rows)
+        if seed_demo and con.execute("SELECT 1 FROM workers WHERE id = 'anm001'").fetchone() is None:
+            salt = secrets.token_hex(16)  # an ANM supervises the ASHAs and Anganwadi workers of her village
+            pin_hash = hash_pin("1234", salt)
+            con.executemany("INSERT OR IGNORE INTO workers VALUES (?,?,?,?,?,?)",
+                            [(f"anm{i + 1:03d}", f"{_FIRST[(i + 3) % 10]} {_LAST[i % 5]}", "anm", v, salt, pin_hash)
+                             for i, v in enumerate(_VILLAGES)])
 
 
 def login(worker_id: str, pin: str) -> tuple[str, dict] | None:

@@ -75,7 +75,10 @@ def test_a_whole_visit_by_voice_with_a_correction(c):
     assert r["say"].startswith("ठीक है, नई एंट्री।") and r["fields"] == {}
     r = tool(c, "listen", call_id=call_id, said="Reena saat mahine ki hai, BP 150 by 100")
     assert r["say"].startswith("ठीक है, ") and "बीपी 150 बटा 100" in r["say"] and "लिख लिया" in r["say"]
-    assert r["say"].endswith("अब हीमोग्लोबिन बताइए।") and not r["complete"]
+    assert r["say"].endswith("अब पति का नाम बताइए।") and not r["complete"]  # required: tells two Reenas apart
+    r = tool(c, "listen", call_id=call_id, said="रमेश")  # a bare name answers the question, it doesn't rename her
+    assert r["fields"]["name"] == "Reena" and r["fields"]["husband_name"] == "रमेश"
+    assert r["say"] == "ठीक है, पति का नाम रमेश, लिख लिया। अब हीमोग्लोबिन बताइए।"
     r = tool(c, "listen", call_id=call_id, said="saade chhe")  # a bare number answers the question asked
     assert r["fields"]["hb_g_dl"] == 6.5 and r["say"] == "ठीक है, हीमोग्लोबिन साढ़े 6, लिख लिया। अब वजन बताइए।"
     r = tool(c, "listen", call_id=call_id, said="pata nahi")  # no scale today: move on, don't loop
@@ -131,6 +134,7 @@ def test_a_unit_answer_goes_to_the_question_asked(c):
     c.headers["Authorization"] = "Bearer " + c.post("/api/demo-login", json={"role": "aww"}).json()["token"]
     call_id = start(c)
     tool(c, "listen", call_id=call_id, said="बच्चे का नाम ऋत्विक")
+    assert tool(c, "listen", call_id=call_id, said="सीमा")["fields"]["mother_name"] == "सीमा"
     r = tool(c, "listen", call_id=call_id, said="उसकी उम्र 5 साल है")
     assert r["fields"]["age_months"] == 60 and r["noted"] == "उम्र 5 साल"
     tool(c, "listen", call_id=call_id, said="18 किलो है")
@@ -140,7 +144,7 @@ def test_a_unit_answer_goes_to_the_question_asked(c):
 
 def test_her_yes_through_listen_saves_once(c):
     call_id = start(c)
-    r = tool(c, "listen", call_id=call_id, said="Reena, 6 mahine, BP 120 by 80, HB saade nau, wajan 48")
+    r = tool(c, "listen", call_id=call_id, said="Reena, pati Ramesh, 6 mahine, BP 120 by 80, HB saade nau, wajan 48")
     assert r["complete"]
     r = tool(c, "listen", call_id=call_id, said="हाँ सही है, ये डैशबोर्ड पे दिखेगा ना?")
     assert r["saved"] and r["say"].startswith("सेव हो गया")
@@ -180,13 +184,59 @@ def test_review_findings_stay_fixed(c):
     call_id = start(c)
     r = tool(c, "listen", call_id=call_id, said="हाँ जी नमस्ते")  # a greeting is not her name
     assert "name" not in r.get("fields", {})
-    tool(c, "listen", call_id=call_id, said="Sunita, 7 mahine, BP 120 by 80, Hb 11, wajan 80")
+    tool(c, "listen", call_id=call_id, said="Sunita, pati Ramesh, 7 mahine, BP 120 by 80, Hb 11, wajan 80")
     assert tool(c, "listen", call_id=call_id, said="BP 80 nahi 90 hai")["fields"]["weight_kg"] == 80  # never the wrong field
     for no in ["सेव मत करो", "जी नही", "roko", "no ji"]:  # refusals never save
         assert not tool(c, "save", call_id=call_id, confirmed="true", her_words=no)["saved"], no
     r = tool(c, "find", call_id=call_id, name="कमला")  # an unsaved entry is never dropped or overwritten
     assert not r["found"] and "Sunita" in r["say"]
     assert tool(c, "save", call_id=call_id, confirmed="true", her_words="हाँ सही है")["saved"]
-    tool(c, "listen", call_id=call_id, said="Pooja")
+    tool(c, "listen", call_id=call_id, said="Pooja, pati Suresh")
     r = tool(c, "listen", call_id=call_id, said="2 minute rukiye, card dekhti hoon abhi")  # chat is not a value
-    assert set(r["fields"]) == {"name"}
+    assert set(r["fields"]) == {"name", "husband_name"}
+    r = c.post("/api/extract", json={"visit_type": "anc", "transcript": "रमेश", "expect": "husband_name", "fast": True}).json()
+    assert r["fields"] == {"husband_name": "रमेश"} and "husband_name" not in r["missing"]  # the app's answer, same rule
+
+
+def test_find_matches_any_script_and_asks_which_when_names_repeat(c):
+    def visit(name, husband, month, day):
+        c.post("/api/visits", json={"id": f"v-{name}-{month}-{day}", "visit_type": "anc", "recorded_at": f"2026-12-{day:02d}T10:00:00",
+                                    "fields": {"name": name, "husband_name": husband, "months_pregnant": month}}).raise_for_status()
+    visit("Anita", "Ramesh", 7, 10)
+    visit("अनीता", "सुरेश", 4, 11)
+    call_id = start(c)
+    assert tool(c, "find", call_id=call_id, name="Kamla", pick="")["found"]  # seeded as कमला
+    calls.CALLS[call_id].update(edit=None, fields={})
+    r = tool(c, "find", call_id=call_id, name="अनीता जी", pick="")
+    assert not r["found"] and len(r["choices"]) == 2 and "पति सुरेश" in r["say"] and "पति Ramesh" in r["say"]
+    r = tool(c, "find", call_id=call_id, name="अनीता", pick="रमेश वाली")  # Anita, written in English letters
+    assert r["found"] and calls.CALLS[call_id]["fields"]["months_pregnant"] == 7
+    calls.CALLS[call_id].update(edit=None, fields={})
+    assert tool(c, "find", call_id=call_id, name="Anita", pick="4 महीने वाली")["found"]
+    assert calls.CALLS[call_id]["fields"]["husband_name"] == "सुरेश"
+    calls.CALLS[call_id].update(edit=None, fields={})
+    assert tool(c, "find", call_id=call_id, name="अनीता", pick="दूसरी")["found"]  # newest first, so the second is Ramesh's
+    assert calls.CALLS[call_id]["fields"]["husband_name"] == "Ramesh"
+    r = tool(c, "find", call_id=call_id, name="ज़ीनत", pick="")
+    assert not r["found"] and "हाल की एंट्री" in r["say"] and "अनीता" in r["say"]
+
+
+def test_due_list_on_the_call_and_the_supervisor_view(c):
+    from datetime import date, timedelta
+    late = (date.today() - timedelta(days=2)).isoformat()
+    c.post("/api/visits", json={"id": "visit-due-1", "visit_type": "anc", "recorded_at": "2026-12-01T10:00:00",
+                                "fields": {"name": "Sita", "husband_name": "Ram", "months_pregnant": 6, "next_visit": late}}).raise_for_status()
+    c.post("/api/visits", json={"id": "visit-due-2", "visit_type": "anc", "recorded_at": "2026-12-02T10:00:00",  # her newer visit
+                                "fields": {"name": "सीता", "husband_name": "राम", "months_pregnant": 6,
+                                           "next_visit": (date.today() + timedelta(days=9)).isoformat()}}).raise_for_status()
+    call_id = start(c)
+    r = tool(c, "due", call_id=call_id)
+    names = [d["name"] for d in r["due"]]
+    assert "Sita" not in names and "सीता" not in names  # her newest visit isn't due yet, in either script
+    assert "रीना" in names and "कमला" in names and r["say"].startswith("आज ")  # seeded: due today, 2 days late
+    assert next(d for d in r["due"] if d["name"] == "कमला")["days_late"] == 2
+    assert c.get("/api/supervisor").status_code == 403  # an ASHA can't see the whole village
+    c.headers["Authorization"] = "Bearer " + c.post("/api/demo-login", json={"role": "anm"}).json()["token"]
+    sup = c.get("/api/supervisor").json()
+    assert sup["high_risk"] and all(any(f["level"] == "high" for f in r["flags"]) for r in sup["high_risk"])
+    assert sup["overdue"] >= 1 and all(r["worker"] for r in sup["high_risk"])

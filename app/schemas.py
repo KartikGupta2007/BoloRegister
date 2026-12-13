@@ -38,7 +38,7 @@ VISIT_TYPES = {
         "fields": [
             {"key": "name", "type": "text", "hi": "नाम", "en": "Woman's name", "required": True,
              "before": ["नाम", "naam", "name", "महिला", "mahila"]},
-            {"key": "husband_name", "type": "text", "hi": "पति का नाम", "en": "Husband's name",
+            {"key": "husband_name", "type": "text", "hi": "पति का नाम", "en": "Husband's name", "required": True,  # tells two Poojas apart
              "before": ["पति", "pati", "husband"]},
             {"key": "age_years", "type": "int", "hi": "उम्र", "en": "Age", "unit": "years", "min": 13, "max": 55,
              "before": ["उम्र", "आयु", "umar", "umr", "age"], "after": ["साल", "वर्ष", "saal", "sal", "years", "year"]},
@@ -80,7 +80,7 @@ VISIT_TYPES = {
         "fields": [
             {"key": "name", "type": "text", "hi": "बच्चे का नाम", "en": "Child's name", "required": True,
              "before": ["नाम", "naam", "name", "बच्चा", "बच्ची", "bachcha", "bacha", "baccha", "bachchi"]},
-            {"key": "mother_name", "type": "text", "hi": "माँ का नाम", "en": "Mother's name",
+            {"key": "mother_name", "type": "text", "hi": "माँ का नाम", "en": "Mother's name", "required": True,  # tells two Aaravs apart
              "before": ["माँ", "मां", "माता", "maa", "ma", "mother", "mata"]},
             {"key": "sex", "type": "enum", "hi": "लिंग", "en": "Sex", "options": ["M", "F"]},
             {"key": "age_months", "type": "int", "hi": "उम्र (महीने)", "en": "Age", "unit": "months",

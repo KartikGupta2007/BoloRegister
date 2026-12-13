@@ -4,6 +4,7 @@ The agent's LLM only talks. This module keeps the row, runs the same parser and 
 sentence that reads values back, and saves only after she says yes. So a number is never guessed or reworded by an LLM.
 """
 import hmac
+from difflib import SequenceMatcher
 import json
 import logging
 import os
@@ -25,8 +26,8 @@ from .schemas import DANGER_SIGNS_ANC, VISIT_TYPES, numeric_field
 log = logging.getLogger("boloregister")
 router = APIRouter()
 BOLNA = "https://api.bolna.ai"
-ASK = {"anc": ["name", "months_pregnant", "bp_systolic", "hb_g_dl", "weight_kg"],
-       "child": ["name", "age_months", "weight_kg", "muac_cm"]}
+ASK = {"anc": ["name", "husband_name", "months_pregnant", "bp_systolic", "hb_g_dl", "weight_kg"],
+       "child": ["name", "mother_name", "age_months", "weight_kg", "muac_cm"]}
 CALL_TTL = 30 * 60
 CALLS: dict[str, dict] = {}  # shortcut: call state lives in this process (Render runs one); move to the DB for several
 _last: dict[str, float] = {}
@@ -42,8 +43,8 @@ NEW_ENTRY = re.compile(r"नई|नया|नहीं एंट्री|एं
 OLD_ENTRY = re.compile(r"पुरानी|purani|old entry|update", re.I)  # not "बदल": a child may be called Badal
 ENTRY = re.compile(r"एंट्री|इंट्री|एंथी|विज़िट|विजिट|entry|entri|visit", re.I)
 NOT_A_NAME = re.compile(r"^(?:हाँ|हां|जी|नमस्ते|हेलो|hello|hi|haan|ha|ji|ok|okay|ठीक|दीदी|didi)(?:\s|$)|visit|विज़िट|विजिट|likhw|लिखवा|entry|एंट्री", re.I)
-START = {"anc": "बताइए, किसकी विज़िट है: नाम, महीना, बीपी, हीमोग्लोबिन, जो भी देखा।",
-         "child": "बताइए, बच्चे का नाम, उम्र और वजन।"}
+START = {"anc": "बताइए, किसकी विज़िट है: नाम, पति का नाम, महीना, बीपी, हीमोग्लोबिन, जो भी देखा।",
+         "child": "बताइए, बच्चे का नाम, माँ का नाम, उम्र और वजन।"}
 UNITS = {"years": "साल", "months": "महीने", "kg": "किलो", "cm": "सेंटीमीटर"}
 MONTHS = "जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर".split()
 
@@ -231,6 +232,8 @@ def listen(body: Heard):
         bad = {k: v for k, v in raw.items() if k not in new and k != "name"}  # heard, but impossible (48 kg child)
         if NOT_A_NAME.search(str(new.get("name", ""))):
             new.pop("name")  # "हाँ जी", "aaj ki visit likhwani hai" parse as names
+        if c["ask"] in ("husband_name", "mother_name") and c["ask"] not in new and "name" in new:
+            new[c["ask"]] = new.pop("name")  # "रमेश" right after "पति का नाम?" is the husband, not a new name
         known = c["fields"].get("name")
         if "name" in new and known and c["ask"] != "name" and not NAME_CUE.search(said) \
                 and db._norm(known) not in db._norm(said):
@@ -290,9 +293,68 @@ def _impossible(vt: str, key: str, v) -> str:
     return f"{_label(spec)} {heard}? यह नहीं हो सकता, {_num(spec['min'])} से {_num(spec['max'])} {unit}".rstrip() + " के बीच होता है"
 
 
+_DEV = {**dict(zip("अआइईउऊएऐओऔ", "a a i i u u e e o o".split())), **dict(zip("ािीुूेैोौ", "a i i u u e e o o".split())),
+        **dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह",
+                   "k kh g gh n ch chh j jh n t th d dh n t th d dh n p f b bh m y r l v sh sh s h".split())),
+        "ऋ": "ri", "ृ": "ri", "ं": "n", "ँ": "n", "ः": "", "्": "", "़": ""}
+NAME_FILLER = {"जी", "ji", "दीदी", "didi", "की", "ki", "का", "ka", "के", "वाली", "wali", "वाला", "wala", "एंट्री", "entry", "मैडम"}
+LATEST = re.compile(r"सबसे नई|नई वाली|आखिरी|लास्ट|latest|last|nayi wali", re.I)
+
+
+def name_key(s: str) -> str:
+    """How a name sounds, whatever the script or spelling: Pooja, Puja and पूजा give the same key."""
+    s = "".join(_DEV.get(ch, ch) for ch in str(s).lower())
+    s = re.sub(r"[^a-z]", "", s)
+    for a, b in (("ee", "i"), ("ii", "i"), ("oo", "u"), ("uu", "u"), ("ai", "e"), ("au", "o"), ("w", "v"), ("z", "j"),
+                 ("q", "k"), ("ph", "f"), ("x", "ks")):
+        s = s.replace(a, b)
+    s = re.sub(r"([kgcjtdpbs])h", r"\1", s)  # kh/k, sh/s: spelled both ways
+    return re.sub(r"(.)\1+", r"\1", s.replace("a", ""))  # the short "a" is written in Kamla and dropped in कमला
+
+
+def _first_key(name: str) -> str:
+    words = [w for w in re.split(r"[\s,.;!?]+", str(name)) if w and w.lower() not in NAME_FILLER]
+    return name_key(words[0]) if words else ""
+
+
+def _describe(vt: str, f: dict, at: str) -> str:
+    d = datetime.fromisoformat(at[:19])
+    parts = [f"{d.day} {MONTHS[d.month - 1]}"]
+    if vt == "anc" and f.get("months_pregnant"):
+        parts.append(f"{_num(f['months_pregnant'])} महीने")
+    if vt == "child" and f.get("age_months") is not None:
+        m = f["age_months"]
+        parts.append(f"{int(m) // 12} साल" if m >= 24 and m % 12 == 0 else f"{_num(m)} महीने का")
+    if f.get("husband_name") or f.get("mother_name"):
+        parts.append(f"पति {f['husband_name']}" if f.get("husband_name") else f"माँ {f['mother_name']}")
+    return ", ".join(parts)
+
+
+def _choose(vt: str, cands: list, pick: str):
+    """Which entry she means, from her own words: a date, a month or age, the husband's name, an ordinal, or "latest"."""
+    if not pick.strip():
+        return None
+    if LATEST.search(pick) or (len(cands) == 1 and YES.search(pick) and not NOT.search(pick)):
+        return 0
+    nums = [t.num for t in parser.tokenize(pick) if t.num is not None]
+    keys = {name_key(w) for w in re.split(r"[\s,.;!?]+", pick) if w}
+    hits = []
+    for i, (_, f, at) in enumerate(cands):
+        values = {f.get("months_pregnant"), f.get("age_months"), datetime.fromisoformat(at[:19]).day} - {None}
+        other = f.get("husband_name") or f.get("mother_name")
+        if any(n in values for n in nums) or (other and _first_key(other) in keys):
+            hits.append(i)
+    if len(hits) == 1:
+        return hits[0]
+    if not hits and len(nums) == 1 and 1 <= nums[0] <= min(len(cands), 3):  # "दूसरी" or "2"
+        return int(nums[0]) - 1
+    return None
+
+
 class Find(BaseModel):
     call_id: str = Field(max_length=20)
     name: str = Field(min_length=1, max_length=80)
+    pick: str = Field(default="", max_length=120)  # her answer when several entries share the name
 
 
 @router.post("/api/call/find", dependencies=[Depends(tool_auth)])
@@ -305,16 +367,66 @@ def find_visit(body: Find):
         return {"found": False, "say": f"पहले {c['fields'].get('name', 'इस')} की एंट्री पूरी कर लेते हैं। "
                 f"मैंने लिखा: {readback(vt, c['fields'])}। क्या इसे सेव कर दूँ?"}
     name = db.apply_learned(wid, {"name": body.name})[0]["name"]
-    want = db._norm(name)
+    want = _first_key(name)
     with db.connect() as con:
-        rows = con.execute("SELECT id, fields_json FROM visits WHERE worker_id = ? AND visit_type = ? "
-                           "ORDER BY recorded_at DESC LIMIT 300", (wid, vt)).fetchall()
-    hit = next((r for r in rows if db._norm(json.loads(r["fields_json"]).get("name", "")) == want), None)
-    if not hit:
-        return {"found": False, "say": f"{name} नाम की कोई एंट्री नहीं मिली। नाम दोबारा बताइए, या नई एंट्री करें।"}
-    fields = json.loads(hit["fields_json"])
-    c.update(edit=hit["id"], fields=fields, heard={}, skip=set(), ask=None, said=[], confirming=False)
-    return {"found": True, "say": f"{fields['name']} की पिछली एंट्री: {readback(vt, fields)}। क्या बदलना है?"}
+        rows = [(r["id"], json.loads(r["fields_json"]), r["recorded_at"]) for r in con.execute(
+            "SELECT id, fields_json, recorded_at FROM visits WHERE worker_id = ? AND visit_type = ? "
+            "ORDER BY recorded_at DESC LIMIT 300", (wid, vt))]
+    cands = [r for r in rows if want and _first_key(r[1].get("name", "")) == want]
+    close = not cands  # nothing sounds the same: offer names that sound close, never open one unasked
+    if close:
+        cands = [r for r in rows if want and SequenceMatcher(None, want, _first_key(r[1].get("name", ""))).ratio() >= 0.75]
+    if not cands:
+        names = list(dict.fromkeys(r[1].get("name", "") for r in rows if r[1].get("name")))[:5]
+        known = f" आपकी हाल की एंट्री इन नामों से हैं: {', '.join(names)}।" if names else ""
+        return {"found": False, "choices": [], "say": f"{name} नाम की कोई एंट्री नहीं मिली।{known} नाम दोबारा बताइए, या नई एंट्री करें।"}
+    seen, uniq = set(), []
+    for r in cands:  # same name, day, month and husband: one entry to her, so offer only the newest copy
+        k = (_first_key(r[1].get("name", "")), _describe(vt, r[1], r[2]))
+        if k not in seen:
+            seen.add(k)
+            uniq.append(r)
+    cands = uniq
+    i = _choose(vt, cands, body.pick)
+    if i is None and len(cands) == 1 and not close:
+        i = 0
+    if i is None:
+        shown = cands[:3]
+        ords = ["पहली", "दूसरी", "तीसरी"]
+        choices = [f"{f.get('name', '')}, {_describe(vt, f, at)}" for _, f, at in shown]
+        more = f" इनसे पुरानी {len(cands) - 3} और हैं।" if len(cands) > 3 else ""
+        head = (f"ठीक {name} नहीं मिला, मिलता-जुलता नाम है" if close else f"{name} नाम की {len(cands)} एंट्री हैं") + "। "
+        listed = " ".join(f"{ords[k]}: {ch}।" for k, ch in enumerate(choices))
+        ask = "यही बदलनी है?" if len(shown) == 1 else "कौन सी बदलनी है? तारीख, महीना, पति का नाम, या पहली-दूसरी बता दीजिए।"
+        return {"found": False, "choices": choices, "say": f"{head}{listed}{more} {ask}"}
+    hit_id, fields, at = cands[i]
+    c.update(edit=hit_id, fields=fields, heard={}, skip=set(), ask=None, said=[], confirming=False)
+    return {"found": True, "choices": [], "say": f"{fields['name']} की पिछली एंट्री, {_describe(vt, fields, at)}: {readback(vt, fields)}। क्या बदलना है?"}
+
+
+class Due(BaseModel):
+    call_id: str = Field(max_length=20)
+
+
+@router.post("/api/call/due", dependencies=[Depends(tool_auth)])
+def due_visits(body: Due):
+    from .due import due  # due imports name_key from here
+    c = _call(body.call_id)
+    if not c:
+        return SORRY
+    with db.connect() as con:
+        rows = con.execute("SELECT visit_type, fields_json, recorded_at FROM visits WHERE worker_id = ?",
+                           (c["worker"]["id"],)).fetchall()
+    late = due([(r["visit_type"], r["fields_json"], r["recorded_at"]) for r in rows])
+    if not late:
+        return {"due": [], "say": "आज किसी की विज़िट बाकी नहीं है।"}
+    def one(d):
+        other = d["husband_name"] and f"पति {d['husband_name']}" or d["mother_name"] and f"माँ {d['mother_name']}"
+        when = f"{d['days_late']} दिन देर से" if d["days_late"] else "आज"
+        return f"{d['name']}{f' ({other})' if other else ''}, {when}"
+    names = "; ".join(one(d) for d in late[:5])
+    more = f" और {len(late) - 5} और।" if len(late) > 5 else ""
+    return {"due": late[:5], "say": f"आज {len(late)} विज़िट बाकी हैं: {names}।{more}"}
 
 
 class Confirm(BaseModel):

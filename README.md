@@ -10,7 +10,7 @@ Say the home visit once, in your own language. The register row fills itself, an
 [![No API key needed](https://img.shields.io/badge/API%20key-not%20needed-0e7a4b)](#run-it-one-command-no-keys)
 [![docker compose up](https://img.shields.io/badge/docker%20compose-up-a1125a?logo=docker&logoColor=white)](#run-it-one-command-no-keys)
 [![10 languages](https://img.shields.io/badge/languages-10-a1125a)](#languages)
-[![202 tests passing](https://img.shields.io/badge/tests-202%20passing-0e7a4b)](#develop-and-verify)
+[![204 tests passing](https://img.shields.io/badge/tests-204%20passing-0e7a4b)](#develop-and-verify)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-172036?logo=python&logoColor=white)](requirements.txt)
 [![FastAPI](https://img.shields.io/badge/FastAPI-SQLite-172036?logo=fastapi&logoColor=white)](app/main.py)
 
@@ -120,6 +120,12 @@ For a keypad phone, or no data pack: she taps **Fill by phone call**, and a Hind
 
 The voice model only talks. Every value goes through our server ([app/calls.py](app/calls.py)): the same rule parser, range checks ("weight 48 kg for a child? It must be 1 to 30 kg"), and her name dictionary. The server refuses to save without a full read-back followed by her yes, and refusals such as "सेव मत करो" never count as yes. We added that lock after a speech-to-speech model invented a whole visit in testing; the live agent is speech to text (Sarvam saaras:v4), GPT-5.6 and an ElevenLabs voice. First word in about 0.5 to 1 s; about ₹8 a minute on the trial plan.
 
+Names match by sound in any script (Pooja, Puja and पूजा are one name). When several entries share a name, the agent reads out what tells them apart (date, month, husband's or mother's name, both of which are now required) and she picks one by voice. She can also ask "आज किसकी विज़िट है?" to hear who is due.
+
+## Due today, and the ANM's view
+
+The home screen lists who is due for a visit, overdue first, from each woman's or child's newest visit; it works offline. An ANM ("Try as ANM supervisor") sees the high-risk women and children of her whole village, with which worker saw them, and how many visits are overdue. Workers cannot see each other's records.
+
 To turn it on, set the `BOLNA_*` settings below and run `PUBLIC_URL=https://<your-app> .venv/bin/python scripts/bolna_agent.py` once. The trial plan calls only phone numbers verified in the Bolna dashboard.
 
 ## Risk flags
@@ -219,7 +225,7 @@ Limits: the notes were typed for this benchmark, not recorded in the field. Late
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/uvicorn app.main:app --reload                        # http://localhost:8000
-.venv/bin/pytest -q                                            # 202 tests: parser, risk rules, API, routing, speech, phone call tools, 10 languages, garbled speech, Python vs JS parser on 3,851 cases (needs node)
+.venv/bin/pytest -q                                            # 204 tests: parser, risk rules, API, routing, speech, phone call tools, 10 languages, garbled speech, Python vs JS parser on 3,851 cases (needs node)
 TEST_LANGS=ta,te .venv/bin/pytest -q tests/test_languages.py   # one or more languages only
 .venv/bin/python scripts/eval_parser.py -v                     # parser accuracy on 25 research visit notes
 .venv/bin/python scripts/bench_models.py -v                    # rules vs Haiku, Sonnet, Opus and the router on 32 Hinglish notes

@@ -198,5 +198,14 @@
   "call.bad_number": "Give a 10-digit mobile number.",
   "call.wait": "A call just started. Try again in a minute.",
   "call.failed": "Couldn't place the call. Try again.",
-  "call.net": "Calling needs internet."
+  "call.net": "Calling needs internet.",
+  "login.try_anm": "Try as ANM supervisor",
+  "role.anm": "ANM",
+  "home.due": "{n} due for a visit",
+  "home.late": "{n} days late",
+  "home.due_today": "Due today",
+  "sup.title": "High-risk in {village}",
+  "sup.overdue": "{n} visits overdue in your area",
+  "sup.by": "{name}'s visit",
+  "sup.empty": "No high-risk women or children right now."
 }

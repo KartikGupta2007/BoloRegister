@@ -194,6 +194,10 @@ function localExtract(transcript, expect) {
     const nums = Rules.numbers(transcript);
     if (nums.length === 1) raw = { ...raw, [expect]: nums[0] };
   }
+  if (['husband_name', 'mother_name'].includes(expect) && !(expect in raw) && 'name' in raw) { // "रमेश" after "husband's name?"
+    const { name, ...rest } = raw;
+    raw = { ...rest, [expect]: name };
+  }
   const { fields, learned } = applyLearned(raw);
   return { ...Rules.review(S.vt, fields), engine: 'rules', model: null, unplaced: parsed.unplaced, learned, local: true };
 }
@@ -392,6 +396,9 @@ async function goHome() {
     stat(today.filter((v) => v.flags.some((f) => f.level === 'high')).length, t('home.stat_risk'), 'risk'),
     stat(pending.length, t('home.stat_pending'), pending.length ? 'wait' : ''));
 
+  renderDue(w.role === 'anm' ? null : dueList([...pending, ...saved]));
+  if (w.role === 'anm') renderSupervisor(me);
+
   const items = [...pending, ...saved].slice(0, 15);
   $('#recent').replaceChildren(...(items.length ? items.map((v) => {
     const high = v.flags.some((f) => f.level === 'high');
@@ -401,6 +408,46 @@ async function goHome() {
       el('div', { class: 'facts' }, el('span', { class: 'vt' }, t(`vt.${v.visit_type}`)), facts(v.visit_type, v.fields)),
       (v.pending || v.flags.length) ? el('div', {}, v.pending ? el('span', { class: 'pill pending' }, t('home.pending')) : null, pills(v.flags)) : null);
   }) : [el('li', { class: 'empty' }, t('home.empty'))]));
+}
+
+// Who is due: the newest visit of each woman or child whose next-visit date has come. Works offline, from her copy.
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function dueList(visits) {
+  const today = localDay(), key = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(), newest = new Map();
+  for (const v of visits) {
+    const f = v.fields || {};
+    if (!f.name) continue;
+    const k = [v.visit_type, key(f.name), key(f.husband_name || f.mother_name)].join('|');
+    if (!newest.has(k) || v.recorded_at > newest.get(k).recorded_at) newest.set(k, v);
+  }
+  return [...newest.values()].filter((v) => v.fields.next_visit && String(v.fields.next_visit).slice(0, 10) <= today)
+    .map((v) => ({ v, late: Math.round((new Date(today) - new Date(String(v.fields.next_visit).slice(0, 10))) / 864e5) }))
+    .sort((a, b) => b.late - a.late);
+}
+function renderDue(list) {
+  const box = $('#due');
+  box.hidden = !list || !list.length;
+  if (box.hidden) return;
+  box.replaceChildren(el('h2', {}, t('home.due', { n: list.length })), el('ul', { class: 'ledger' }, list.slice(0, 10).map(({ v, late }) =>
+    el('li', { class: late > 0 ? 'high' : '' },
+      el('div', { class: 'row-top' }, el('b', {}, v.fields.name),
+        el('span', { class: `pill ${late > 0 ? 'high' : 'low'}` }, late > 0 ? t('home.late', { n: late }) : t('home.due_today'))),
+      el('div', { class: 'facts' }, el('span', { class: 'vt' }, t(`vt.${v.visit_type}`)), facts(v.visit_type, v.fields))))));
+}
+// An ANM sees the high-risk women and children of her whole village, newest visit of each.
+async function renderSupervisor(me) {
+  let sup;
+  try { sup = await api('/api/supervisor'); } catch { return; }
+  if (S.view !== 'home' || S.worker?.id !== me) return;
+  const box = $('#due');
+  box.hidden = false;
+  box.replaceChildren(el('h2', {}, t('sup.title', { village: sup.village })),
+    ...(sup.overdue ? [el('p', {}, el('span', { class: 'pill high' }, t('sup.overdue', { n: sup.overdue })))] : []),
+    el('ul', { class: 'ledger' }, sup.high_risk.length ? sup.high_risk.slice(0, 30).map((r) => el('li', { class: 'high' },
+      el('div', { class: 'row-top' }, el('b', {}, r.fields.name),
+        el('time', { datetime: r.recorded_at }, new Date(r.recorded_at).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }))),
+      el('div', { class: 'facts' }, el('span', { class: 'vt' }, t('sup.by', { name: r.worker })), facts(r.visit_type, r.fields)),
+      el('div', {}, pills(r.flags)))) : [el('li', { class: 'empty' }, t('sup.empty'))]));
 }
 
 function icon(id, size = 20) {
@@ -799,7 +846,7 @@ async function say(text) {
 }
 
 // After filling, the app says who it heard, any danger sign, and asks for the first missing key value.
-const ASK = { anc: ['name', 'months_pregnant', 'bp_systolic', 'hb_g_dl', 'weight_kg'], child: ['name', 'age_months', 'weight_kg', 'muac_cm'] };
+const ASK = { anc: ['name', 'husband_name', 'months_pregnant', 'bp_systolic', 'hb_g_dl', 'weight_kg'], child: ['name', 'mother_name', 'age_months', 'weight_kg', 'muac_cm'] };
 const short = (s) => s.split(' (')[0];
 function readBack() {
   const v = collect();

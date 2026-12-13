@@ -357,7 +357,7 @@ docs/           README images
 
 ```bash
 docker compose up --build                             # http://localhost:8000, no keys needed
-pip install -r requirements-dev.txt && pytest -q      # 202 tests
+pip install -r requirements-dev.txt && pytest -q      # 204 tests
 python scripts/eval_parser.py                         # parser field accuracy
 python scripts/bench_models.py                        # accuracy, latency, cost per model (needs a key for the models)
 python scripts/loadtest.py --base http://localhost:8000 --users 200 --duration 60 --think 3

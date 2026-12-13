@@ -16,7 +16,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import calls, db, llm, parser, speech
+from . import due, calls, db, llm, parser, speech
 from .risk import clean_fields, missing_required, risk_flags
 from .schemas import DANGER_SIGNS_ANC, VISIT_TYPES, numeric_field, public_schemas, rules_data
 
@@ -70,7 +70,7 @@ class VisitIn(BaseModel):
 
 
 class DemoIn(BaseModel):
-    role: Literal["asha", "aww"]
+    role: Literal["asha", "aww", "anm"]
 
 
 class SayIn(BaseModel):
@@ -108,18 +108,19 @@ def login(body: LoginIn):
 # A few past visits so a tester's home screen and register are not empty. Hindi names, as the demo workers have.
 DEMO_VISITS = {
     "anc": [({"name": "रीना", "husband_name": "मनोज", "months_pregnant": 8, "bp_systolic": 146, "bp_diastolic": 94,
-              "hb_g_dl": 9.1, "weight_kg": 54, "td_dose": "Td2"}, 2),
-            ({"name": "पूजा", "months_pregnant": 5, "bp_systolic": 118, "bp_diastolic": 76, "hb_g_dl": 11.4,
+              "hb_g_dl": 9.1, "weight_kg": 54, "td_dose": "Td2", "next_visit": 0}, 2),
+            ({"name": "पूजा", "husband_name": "सुरेश", "next_visit": 10, "months_pregnant": 5, "bp_systolic": 118, "bp_diastolic": 76, "hb_g_dl": 11.4,
               "weight_kg": 49, "td_dose": "Td1"}, 5),
-            ({"name": "कमला", "age_years": 17, "months_pregnant": 6, "bp_systolic": 110, "bp_diastolic": 70,
-              "hb_g_dl": 7.6}, 9)],
+            ({"name": "कमला", "husband_name": "राजू", "age_years": 17, "months_pregnant": 6, "bp_systolic": 110, "bp_diastolic": 70,
+              "hb_g_dl": 7.6, "next_visit": -2}, 9)],
     "child": [({"name": "आरव", "mother_name": "सीमा", "sex": "M", "age_months": 18, "weight_kg": 8.1,
-                "muac_cm": 11.2}, 1),
+                "muac_cm": 11.2, "next_visit": 0}, 1),
               ({"name": "परी", "mother_name": "गीता", "sex": "F", "age_months": 30, "weight_kg": 12.2,
                 "muac_cm": 14.1, "thr_given": True}, 4),
               ({"name": "कबीर", "mother_name": "रेखा", "sex": "M", "age_months": 9, "weight_kg": 6.9,
-                "muac_cm": 12.1}, 8)],
+                "muac_cm": 12.1, "next_visit": -3}, 8)],
 }
+PARENT = ("husband_name", "mother_name")
 
 
 @app.post("/api/demo-login")
@@ -130,17 +131,54 @@ def demo_login(body: DemoIn):
     if result is None:
         raise HTTPException(404, "No demo worker")
     token, worker = result
-    vt = "child" if body.role == "aww" else "anc"
     with db.connect() as con:
-        if con.execute("SELECT 1 FROM visits WHERE worker_id = ? LIMIT 1", (worker["id"],)).fetchone() is None:
-            now = datetime.now()
-            con.executemany(
-                "INSERT OR IGNORE INTO visits (id, worker_id, visit_type, transcript, fields_json, flags_json, engine,"
-                " recorded_at) VALUES (?,?,?,?,?,?,?,?)",
-                [(str(uuid.uuid4()), worker["id"], vt, "", json.dumps(f, ensure_ascii=False),
-                  json.dumps(_review(vt, f)["flags"], ensure_ascii=False), "rules",
-                  (now - timedelta(days=d, hours=2)).isoformat(timespec="seconds")) for f, d in DEMO_VISITS[vt]])
+        if body.role == "anm":  # her area needs a few workers with visits, or the supervisor screen is empty
+            team = con.execute("SELECT id, role FROM workers WHERE village = ? AND role IN ('asha', 'aww') "
+                               "ORDER BY id LIMIT 3", (worker["village"],)).fetchall()
+        else:
+            team = [{"id": worker["id"], "role": body.role}]
+        for w in team:
+            _seed_visits(con, w["id"], "child" if w["role"] == "aww" else "anc")
     return {"token": token, "worker": worker}
+
+
+def _seed_visits(con, worker_id: str, vt: str) -> None:
+    if con.execute("SELECT 1 FROM visits WHERE worker_id = ? LIMIT 1", (worker_id,)).fetchone() is not None:
+        return
+    now = datetime.now()
+    rows = []
+    for f, d in DEMO_VISITS[vt]:
+        f = {**f, "next_visit": (now.date() + timedelta(days=f["next_visit"])).isoformat()} if "next_visit" in f else f
+        rows.append((str(uuid.uuid4()), worker_id, vt, "", json.dumps(f, ensure_ascii=False),
+                     json.dumps(_review(vt, f)["flags"], ensure_ascii=False), "rules",
+                     (now - timedelta(days=d, hours=2)).isoformat(timespec="seconds")))
+    con.executemany("INSERT OR IGNORE INTO visits (id, worker_id, visit_type, transcript, fields_json, flags_json, engine,"
+                    " recorded_at) VALUES (?,?,?,?,?,?,?,?)", rows)
+
+
+@app.get("/api/supervisor")
+def supervisor(worker: dict = Depends(current_worker)):
+    """For an ANM: the high-risk women and children of her village (newest visit of each), and who is overdue."""
+    if worker["role"] != "anm":
+        raise HTTPException(403, "Supervisors only")
+    with db.connect() as con:
+        rows = con.execute(
+            "SELECT v.visit_type, v.fields_json, v.flags_json, v.recorded_at, w.name AS worker FROM visits v "
+            "JOIN workers w ON w.id = v.worker_id WHERE w.village = ? AND w.role IN ('asha', 'aww') "
+            "ORDER BY v.recorded_at DESC LIMIT 3000", (worker["village"],)).fetchall()
+    seen, risk = set(), []
+    for r in rows:  # newest first: the first visit of each person is her current state
+        f = json.loads(r["fields_json"])
+        k = (r["visit_type"], *due.person(f))
+        if not f.get("name") or k in seen:
+            continue
+        seen.add(k)
+        flags = json.loads(r["flags_json"])
+        if any(x.get("level") == "high" for x in flags):
+            risk.append({"visit_type": r["visit_type"], "fields": f, "flags": flags, "recorded_at": r["recorded_at"],
+                         "worker": r["worker"]})
+    late = due.due([(r["visit_type"], r["fields_json"], r["recorded_at"]) for r in rows])
+    return {"village": worker["village"], "high_risk": risk[:100], "overdue": len([d for d in late if d["days_late"] > 0])}
 
 
 @app.get("/api/me")
@@ -165,6 +203,8 @@ async def extract(body: ExtractIn, worker: dict = Depends(current_worker)):
         n = parser.bare_number(body.transcript)
         if n is not None:  # "साढ़े छह" right after the app asked for Hb: the answer is Hb
             rules = {**rules, body.expect: n}
+    if body.expect in PARENT and body.expect not in rules and "name" in rules:  # "रमेश" right after "husband's name?"
+        rules = {**{k: v for k, v in rules.items() if k != "name"}, body.expect: rules["name"]}
     got = None if body.fast else await llm.extract(body.visit_type, body.transcript, rules)
     raw, engine, model, unplaced = (got["fields"], "llm", got["model"], []) if got else (rules, "rules", None, parsed["unplaced"])
     raw, learned = db.apply_learned(worker["id"], raw)

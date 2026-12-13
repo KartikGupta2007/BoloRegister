@@ -42,8 +42,11 @@ right: explain it kindly and ask again. `still_needed` = what to ask next: ask f
 save_visit with confirmed=true and her exact reply in her_words, tell her it is saved, and mention any warning in its `say`. If something is wrong, \
 call listen with her correction.
 - She can change anything, any number of times, at any point in the call.
-- To change an old entry: ask whose it is, call find_visit with the name, tell her what it holds, then take her \
-changes through listen.
+- If she asks whose visit is due or pending today ("आज किसकी विज़िट है?"), call due_visits and read her the list.
+- To change an old entry: ask whose it is and call find_visit with the name and pick="". If it found one, tell her \
+what it holds, then take her changes through listen. If it offers several (`choices`), read them out and ask which one; \
+then call find_visit again with the same name and pick = her answer in her words ("दूसरी", "7 महीने वाली", "रमेश वाली"). \
+If nothing is found, tell her the names it lists and ask again.
 - Phone audio often garbles words. If an answer is unclear, ask again simply ("नई विज़िट लिखवानी है?"); never end the call on an unclear answer.
 - Say goodbye (धन्यवाद, नमस्ते) only after she clearly says she has nothing more.
 - If a tool fails, say "एक मिनट" and try once more. If it fails again, ask her to use the app today."""
@@ -62,9 +65,14 @@ TOOLS = [
          "or says she doesn't know. Returns noted, problem, still_needed, summary, complete and a suggested `say`.",
          {"call_id": CALL_ID, "said": {"type": "string", "description": "Her words as heard, numbers as digits"}},
          ["call_id", "said"], "/api/call/listen", pre="हम्म।"),  # Bolna's default filler is English
-    tool("find_visit", "Open an old entry to change it, by the woman's or child's name.",
-         {"call_id": CALL_ID, "name": {"type": "string", "description": "The name she wants to change"}},
-         ["call_id", "name"], "/api/call/find", pre="एक मिनट, देखती हूँ।"),
+    tool("find_visit", "Open an old entry to change it, by the woman's or child's name. Names match in any script "
+         "or spelling. When several entries share the name it returns `choices` to read out.",
+         {"call_id": CALL_ID, "name": {"type": "string", "description": "The name she wants to change"},
+          "pick": {"type": "string", "description": "Empty the first time. After choices: her answer in her words, "
+                   "e.g. 'दूसरी', '7 महीने वाली', 'रमेश वाली', 'सबसे नई'"}},
+         ["call_id", "name", "pick"], "/api/call/find", pre="एक मिनट, देखती हूँ।"),
+    tool("due_visits", "Who is due for a visit today or overdue, from her own register. Call when she asks.",
+         {"call_id": CALL_ID}, ["call_id"], "/api/call/due", pre="एक मिनट, देखती हूँ।"),
     tool("save_visit", "Save the entry. Only after you read the summary back and she clearly said yes.",
          {"call_id": CALL_ID, "confirmed": {"type": "boolean", "description": "true only if she said yes"},
           "her_words": {"type": "string", "description": "Her exact reply to the read-back, as heard"}},
