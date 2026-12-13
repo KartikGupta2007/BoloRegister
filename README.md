@@ -8,7 +8,7 @@
 Say the home visit once, in your own language. The register row fills itself, and risks are flagged before she leaves the house.
 
 **Live app:** [boloregister.onrender.com](https://boloregister.onrender.com) (free hosting: the first load can take about a minute)<br>
-**Pitch deck:** [full, 20 slides](finale/BoloRegister_finale.pptx) and [Round 2, 11 slides](finale/BoloRegister_round2.pptx)<br>
+**Pitch deck:** [full, 20 slides](finale/BoloRegister_finale.pptx) ([PDF](BoloRegister_pitch_deck.pdf)) and [Round 2, 11 slides](finale/BoloRegister_round2.pptx)<br>
 **Try it:** tap "Try it as an ASHA worker". No sign-up, no API key.
 
 [![No API key needed](https://img.shields.io/badge/API%20key-not%20needed-0e7a4b)](#run-it-one-command-no-keys)
