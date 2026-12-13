@@ -59,7 +59,7 @@ def norm_phone(raw: str) -> str | None:
 
 
 async def _bolna(path: str, body: dict) -> httpx.Response:
-    async with httpx.AsyncClient(timeout=15) as c:
+    async with httpx.AsyncClient(timeout=30) as c:  # Render runs far from Bolna; 15 s was tight
         return await c.post(f"{BOLNA}{path}", json=body, headers={"Authorization": f"Bearer {os.environ['BOLNA_API_KEY']}"})
 
 
@@ -88,17 +88,18 @@ async def start_call(worker: dict, phone: str) -> dict:
     except httpx.HTTPError as e:
         CALLS.pop(call_id, None)
         log.warning("bolna call failed: %s", type(e).__name__)
-        raise HTTPException(502, "Calling service unavailable")
+        raise HTTPException(502, f"Calling service unavailable ({type(e).__name__})")
     if r.status_code >= 400:
         CALLS.pop(call_id, None)
         try:
-            msg = str(r.json().get("message", ""))
+            j = r.json()
+            msg = str(j.get("message") or j.get("detail") or "")  # bad key comes back as {"detail": "Invalid access token"}
         except ValueError:
             msg = ""
         log.warning("bolna refused the call: %s %s", r.status_code, msg[:200])
         if "verified" in msg.lower():
             raise HTTPException(403, "This number is not verified on the calling trial account")
-        raise HTTPException(502, "Calling service refused the call")
+        raise HTTPException(502, f"Calling service refused the call ({r.status_code}: {msg[:120]})")  # Bolna's reason, never our key
     return {"execution_id": r.json().get("execution_id"), "to": to}
 
 

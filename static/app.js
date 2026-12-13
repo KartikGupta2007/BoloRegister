@@ -366,7 +366,8 @@ $('#call-form').addEventListener('submit', async (e) => {
     toast(t('call.ringing', { phone }));
   } catch (err) {
     $('#call-err').textContent = t(isNetworkError(err) ? 'call.net' // a toast would sit behind the open dialog
-      : { 403: 'call.unverified', 422: 'call.bad_number', 429: 'call.wait' }[err.status] || 'call.failed');
+      : { 403: 'call.unverified', 422: 'call.bad_number', 429: 'call.wait' }[err.status] || 'call.failed')
+      + (err.status === 502 ? ` ${err.message}` : '');  // the calling service's reason, so a setup mistake is visible
   } finally { btn.disabled = false; }
 });
 

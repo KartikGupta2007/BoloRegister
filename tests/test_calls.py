@@ -57,6 +57,15 @@ def test_call_me_rings_the_number_once_a_minute(c):
     assert c.post("/api/call", json={"phone": "12345"}).status_code == 422
 
 
+
+def test_a_bad_calling_key_says_why(c, monkeypatch):
+    async def refuse(path, body):
+        return httpx.Response(403, json={"detail": "Invalid access token"})
+    monkeypatch.setattr(calls, "_bolna", refuse)
+    r = c.post("/api/call", json={"phone": "9876543210"})
+    assert r.status_code == 502 and "Invalid access token" in r.json()["detail"] and "bn-test" not in r.text
+
+
 def test_call_is_off_without_keys(c, monkeypatch):
     monkeypatch.delenv("BOLNA_AGENT_ID")
     assert c.post("/api/call", json={"phone": "9876543210"}).status_code == 503
