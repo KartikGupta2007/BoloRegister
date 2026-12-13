@@ -3,17 +3,22 @@ import io
 import json
 import logging
 import os
+import time
+import uuid
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import StreamingResponse
+import httpx
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, UploadFile
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, llm, parser
+from . import calls, db, llm, parser, speech
 from .risk import clean_fields, missing_required, risk_flags
-from .schemas import DANGER_SIGNS_ANC, VISIT_TYPES, public_schemas
+from .schemas import DANGER_SIGNS_ANC, VISIT_TYPES, numeric_field, public_schemas, rules_data
 
 VisitType = Literal["anc", "child"]
 log = logging.getLogger("boloregister")
@@ -45,6 +50,8 @@ class LoginIn(BaseModel):
 class ExtractIn(BaseModel):
     visit_type: VisitType
     transcript: str = Field(min_length=1, max_length=2000)
+    fast: bool = False  # rules only: the phone shows these at once, then asks again without fast for the LLM check
+    expect: str | None = Field(default=None, max_length=40)  # field the app just asked for: a bare number goes here
 
 
 class CheckIn(BaseModel):
@@ -59,6 +66,16 @@ class VisitIn(BaseModel):
     fields: dict
     engine: Literal["rules", "llm", "manual"] = "manual"
     recorded_at: str = Field(max_length=40)
+    heard: dict = {}  # fields as speech first filled them; her corrections teach the per-worker dictionary
+
+
+class DemoIn(BaseModel):
+    role: Literal["asha", "aww"]
+
+
+class SayIn(BaseModel):
+    text: str = Field(min_length=1, max_length=400)
+    lang: str = Field(pattern=r"^[a-z]{2}-IN$")
 
 
 def _review(visit_type: str, raw: dict) -> dict:
@@ -75,7 +92,7 @@ def health():
     except Exception:
         log.exception("health check: database unavailable")
         raise HTTPException(503, "Database unavailable")
-    return {"ok": True, "llm": llm.enabled()}
+    return {"ok": True, "llm": llm.enabled(), "stt": speech.stt_enabled(), "tts": speech.tts_enabled(), "call": calls.enabled()}
 
 
 @app.post("/api/login")
@@ -85,6 +102,44 @@ def login(body: LoginIn):
     if result is None:
         raise HTTPException(401, "Wrong worker ID or PIN")
     token, worker = result
+    return {"token": token, "worker": worker}
+
+
+# A few past visits so a tester's home screen and register are not empty. Hindi names, as the demo workers have.
+DEMO_VISITS = {
+    "anc": [({"name": "रीना", "husband_name": "मनोज", "months_pregnant": 8, "bp_systolic": 146, "bp_diastolic": 94,
+              "hb_g_dl": 9.1, "weight_kg": 54, "td_dose": "Td2"}, 2),
+            ({"name": "पूजा", "months_pregnant": 5, "bp_systolic": 118, "bp_diastolic": 76, "hb_g_dl": 11.4,
+              "weight_kg": 49, "td_dose": "Td1"}, 5),
+            ({"name": "कमला", "age_years": 17, "months_pregnant": 6, "bp_systolic": 110, "bp_diastolic": 70,
+              "hb_g_dl": 7.6}, 9)],
+    "child": [({"name": "आरव", "mother_name": "सीमा", "sex": "M", "age_months": 18, "weight_kg": 8.1,
+                "muac_cm": 11.2}, 1),
+              ({"name": "परी", "mother_name": "गीता", "sex": "F", "age_months": 30, "weight_kg": 12.2,
+                "muac_cm": 14.1, "thr_given": True}, 4),
+              ({"name": "कबीर", "mother_name": "रेखा", "sex": "M", "age_months": 9, "weight_kg": 6.9,
+                "muac_cm": 12.1}, 8)],
+}
+
+
+@app.post("/api/demo-login")
+def demo_login(body: DemoIn):
+    if os.getenv("SEED_DEMO", "1") != "1":
+        raise HTTPException(404, "Demo accounts are off")
+    result = db.demo_login(body.role)
+    if result is None:
+        raise HTTPException(404, "No demo worker")
+    token, worker = result
+    vt = "child" if body.role == "aww" else "anc"
+    with db.connect() as con:
+        if con.execute("SELECT 1 FROM visits WHERE worker_id = ? LIMIT 1", (worker["id"],)).fetchone() is None:
+            now = datetime.now()
+            con.executemany(
+                "INSERT OR IGNORE INTO visits (id, worker_id, visit_type, transcript, fields_json, flags_json, engine,"
+                " recorded_at) VALUES (?,?,?,?,?,?,?,?)",
+                [(str(uuid.uuid4()), worker["id"], vt, "", json.dumps(f, ensure_ascii=False),
+                  json.dumps(_review(vt, f)["flags"], ensure_ascii=False), "rules",
+                  (now - timedelta(days=d, hours=2)).isoformat(timespec="seconds")) for f, d in DEMO_VISITS[vt]])
     return {"token": token, "worker": worker}
 
 
@@ -106,11 +161,59 @@ async def extract(body: ExtractIn, worker: dict = Depends(current_worker)):
         log.exception("parser failed")
         parsed = {"fields": {}, "unplaced": []}
     rules, _ = clean_fields(body.visit_type, parsed["fields"])
-    got = await llm.extract(body.visit_type, body.transcript, rules)
-    if got:
-        return {**_review(body.visit_type, got["fields"]), "engine": "llm", "model": got["model"], "unplaced": []}
-    return {**_review(body.visit_type, parsed["fields"]), "engine": "rules", "model": None,
-            "unplaced": parsed["unplaced"]}
+    if body.expect and body.expect not in rules and numeric_field(body.visit_type, body.expect):
+        n = parser.bare_number(body.transcript)
+        if n is not None:  # "साढ़े छह" right after the app asked for Hb: the answer is Hb
+            rules = {**rules, body.expect: n}
+    got = None if body.fast else await llm.extract(body.visit_type, body.transcript, rules)
+    raw, engine, model, unplaced = (got["fields"], "llm", got["model"], []) if got else (rules, "rules", None, parsed["unplaced"])
+    raw, learned = db.apply_learned(worker["id"], raw)
+    return {**_review(body.visit_type, raw), "engine": engine, "model": model, "unplaced": unplaced, "learned": learned}
+
+
+_stt_calls: dict[str, deque] = defaultdict(deque)
+STT_PER_MINUTE = 20
+MAX_AUDIO_BYTES = 3_000_000  # ~30 s of compressed speech is well under 1 MB
+
+
+@app.post("/api/stt")
+async def stt(audio: UploadFile, lang: str = Form("auto"), worker: dict = Depends(current_worker)):
+    if not speech.stt_enabled():
+        raise HTTPException(503, "Server speech recognition is not configured")
+    if lang != "auto" and not (len(lang) == 5 and lang.endswith("-IN") and lang[:2].isalpha()):
+        raise HTTPException(422, "Unknown language")
+    # shortcut: per-process rate limit; use a shared store with several server processes
+    calls, now = _stt_calls[worker["id"]], time.monotonic()
+    while calls and now - calls[0] > 60:
+        calls.popleft()
+    if len(calls) >= STT_PER_MINUTE:
+        raise HTTPException(429, "Too many recordings in a minute")
+    calls.append(now)
+    data = await audio.read(MAX_AUDIO_BYTES + 1)
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(413, "Recording too long")
+    if len(data) < 800:
+        raise HTTPException(422, "Recording too short")
+    t0 = time.perf_counter()
+    try:
+        heard = await speech.transcribe(data, audio.content_type or "", lang,
+                                        speech.KEYTERMS + db.known_names(worker["id"]))
+    except speech.SpeechError as e:
+        log.warning("speech recognition failed: %s", e)
+        raise HTTPException(502, "Speech service unavailable")
+    return {**heard, "ms": round((time.perf_counter() - t0) * 1000)}
+
+
+@app.post("/api/tts")
+async def tts(body: SayIn, worker: dict = Depends(current_worker)):
+    if not speech.tts_enabled() or body.lang not in speech.TTS_LANGS:
+        raise HTTPException(503, "Voice reply is not available")
+    try:
+        audio = await speech.speak(body.text, body.lang)
+    except (httpx.HTTPError, KeyError, ValueError, IndexError, TypeError) as e:
+        log.warning("text to speech failed: %s", type(e).__name__)
+        raise HTTPException(502, "Voice reply unavailable")
+    return Response(audio, media_type="audio/mpeg")
 
 
 @app.post("/api/check")
@@ -122,7 +225,7 @@ def check(body: CheckIn, worker: dict = Depends(current_worker)):
 def save_visit(body: VisitIn, worker: dict = Depends(current_worker)):
     review = _review(body.visit_type, body.fields)  # never trust client-side values or flags
     with db.connect() as con:
-        con.execute(
+        new = con.execute(
             "INSERT OR IGNORE INTO visits (id, worker_id, visit_type, transcript, fields_json, flags_json, engine,"
             " recorded_at) VALUES (?,?,?,?,?,?,?,?)",
             (body.id, worker["id"], body.visit_type, body.transcript, json.dumps(review["fields"], ensure_ascii=False),
@@ -130,6 +233,8 @@ def save_visit(body: VisitIn, worker: dict = Depends(current_worker)):
         row = con.execute("SELECT * FROM visits WHERE id = ? AND worker_id = ?", (body.id, worker["id"])).fetchone()
     if row is None:  # id taken by another worker's record
         raise HTTPException(409, "Duplicate record id")
+    if body.heard and new.rowcount == 1:  # a sync retried after a lost reply must not teach the same correction twice
+        db.learn(worker["id"], body.heard, review["fields"])
     return _row(row)
 
 
@@ -174,6 +279,30 @@ def export_csv(visit_type: VisitType, worker: dict = Depends(current_worker)):
     name = f"register-{visit_type}-{worker['id']}.csv"
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+class CallIn(BaseModel):
+    phone: str = Field(max_length=20)
+
+
+@app.post("/api/call")  # "Call me": the voice agent rings her and fills the visit by talking (app/calls.py)
+async def call_me(body: CallIn, worker: dict = Depends(current_worker)):
+    if not calls.enabled():
+        raise HTTPException(503, "Phone calls are not set up")
+    return await calls.start_call(worker, body.phone)
+
+
+app.include_router(calls.router)
+
+
+@app.get("/api/dictionary")
+def dictionary(worker: dict = Depends(current_worker)):
+    return db.corrections(worker["id"])  # the phone keeps a copy so her corrections apply offline too
+
+
+@app.get("/rules.json")  # outside /api/ so the service worker caches it with the app
+def rules_json():
+    return rules_data()  # the parser's words and limits for static/rules.js, the phone's offline copy
 
 
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

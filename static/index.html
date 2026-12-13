@@ -13,6 +13,7 @@
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></symbol>
     <symbol id="i-lang" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 5h9M8.5 3v2M6 5c.6 3.5 2.8 6.3 6 8M11 5c-.7 3.3-3 6.4-7 8.5M13 21l4-10 4 10M14.4 17.6h5.2"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6.6 3.5h2.6l1.4 4.2-2 1.3a12 12 0 0 0 6.4 6.4l1.3-2 4.2 1.4v2.6a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2Z"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm0 13a3 3 0 0 1 3-3h11M9 8h6"/></symbol>
   </svg>
 
@@ -35,6 +36,18 @@
     <form method="dialog"><button class="ghost wide" data-i18n="lang.close"></button></form>
   </dialog>
 
+  <dialog id="call-dialog" class="lang-dialog">
+    <form id="call-form">
+      <h2 data-i18n="home.call_me"></h2>
+      <p class="lede" data-i18n="call.hint"></p>
+      <label><span data-i18n="call.phone"></span>
+        <input id="call-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98765 43210" required></label>
+      <p id="call-err" class="err" role="alert"></p>
+      <button class="primary big" type="submit" data-i18n="call.ring"></button>
+    </form>
+    <form method="dialog"><button class="ghost wide" data-i18n="lang.close"></button></form>
+  </dialog>
+
   <main>
     <!-- Login -->
     <section id="v-login" class="view">
@@ -42,6 +55,10 @@
       <p class="lede" data-i18n="app.tagline"></p>
       <h2 class="section-label" data-i18n="lang.choose"></h2>
       <div class="lang-grid" id="login-langs"></div>
+      <div class="try">
+        <button class="primary big" type="button" data-demo="asha" data-i18n="login.try_asha"></button>
+        <button class="ghost wide" type="button" data-demo="aww" data-i18n="login.try_aww"></button>
+      </div>
       <form id="login-form" class="sheet stack">
         <p class="sheet-note" data-i18n="login.lede"></p>
         <label><span data-i18n="login.id"></span>
@@ -69,6 +86,7 @@
         <span class="cta-text"><b data-i18n="home.record"></b><small id="rec-main-vt"></small></span>
       </button>
       <div class="secondary" id="secondary"></div>
+      <div id="waiting" hidden></div>
       <h2 data-i18n="home.recent"></h2>
       <ul id="recent" class="ledger"></ul>
     </section>
@@ -96,7 +114,7 @@
       </div>
 
       <label class="t-label"><span data-i18n="rec.transcript"></span>
-        <textarea id="transcript" rows="3" data-i18n-ph="rec.placeholder"></textarea>
+        <textarea id="transcript" rows="3" maxlength="2000" data-i18n-ph="rec.placeholder"></textarea>
         <small data-i18n="rec.transcript_hint"></small>
       </label>
       <button id="undo" class="ghost small undo" type="button" hidden><span data-i18n="rec.undo"></span></button>
@@ -105,16 +123,24 @@
         <div id="samples" class="chips"></div>
       </div>
       <button id="fill" class="primary big" type="button" data-i18n="rec.fill"></button>
-      <p class="privacy" data-i18n="rec.privacy"></p>
+      <p id="privacy" class="privacy" data-i18n="rec.privacy"></p>
 
       <div id="review" hidden>
         <h2 data-i18n="rev.title"></h2>
         <div id="flags" aria-live="polite"></div>
+        <div id="readback" class="readback" hidden>
+          <p id="rb-text" aria-live="polite"></p>
+          <label class="voice-toggle"><input id="voice" type="checkbox"><span data-i18n="rb.voice"></span></label>
+        </div>
         <p id="engine" class="engine"></p>
+        <div id="learned" class="chips"></div>
         <p id="unplaced" class="note" hidden></p>
         <form id="form" class="sheet form"></form>
         <p id="problems" class="err" hidden></p>
-        <div class="save-bar"><button id="save" class="primary big" type="button" data-i18n="rev.save"></button></div>
+        <div class="save-bar">
+          <button id="answer" class="answer" type="button" aria-pressed="false"><svg width="26" height="26" aria-hidden="true"><use href="#i-mic"/></svg><span data-i18n="rb.answer"></span></button>
+          <button id="save" class="primary big" type="button" data-i18n="rev.save"></button>
+        </div>
       </div>
     </section>
 
@@ -138,6 +164,7 @@
   </main>
 
   <div id="toast" class="toast" role="status" hidden></div>
+  <script src="rules.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

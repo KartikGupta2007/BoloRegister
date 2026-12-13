@@ -84,12 +84,21 @@ def test_fields_only_the_model_found_are_not_doubts():
 
 def test_extract_endpoint_reports_the_model(client, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("LLM_ESCALATE", "1")
     client({llm.SMALL: {**ROW, "weight_kg": 52}, llm.STRONG: ROW})
     with TestClient(app) as c:
         token = c.post("/api/login", json={"worker_id": "asha001", "pin": "1234"}).json()["token"]
         ex = c.post("/api/extract", headers={"Authorization": f"Bearer {token}"},
                     json={"visit_type": "anc", "transcript": "Sunita 7 mahine wajan 58 kilo"}).json()
     assert (ex["engine"], ex["model"], ex["fields"]["weight_kg"]) == ("llm", llm.STRONG, 58.0)
+
+
+def test_escalation_is_off_by_default(client, monkeypatch):
+    monkeypatch.delenv("LLM_ESCALATE", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    calls = client({llm.SMALL: {**ROW, "weight_kg": 52}, llm.STRONG: ROW})
+    got = asyncio.run(llm.extract("anc", "Sunita 7 mahine wajan 58", {"weight_kg": 58.0}))
+    assert calls == [llm.SMALL] and got["model"] == llm.SMALL
 
 
 def test_api_failure_falls_back_to_rules(client, monkeypatch):

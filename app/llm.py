@@ -161,12 +161,13 @@ def doubts(att: Attempt, rules: dict) -> list[str]:
     return out
 
 
-async def route(visit_type: str, transcript: str, rules: dict, today: date | None = None) -> tuple[list[Attempt], list[str]]:
-    """Small model first; strong model only when doubts() finds a reason. Returns (attempts, reasons)."""
+async def route(visit_type: str, transcript: str, rules: dict, today: date | None = None,
+                escalate: bool = True) -> tuple[list[Attempt], list[str]]:
+    """Small model first; strong model only when doubts() finds a reason and escalate is on. Returns (attempts, reasons)."""
     first = await ask(SMALL, visit_type, transcript, today)
     why = doubts(first, rules)
-    if not why:
-        return [first], []
+    if not why or not escalate:
+        return [first], why
     return [first, await ask(STRONG, visit_type, transcript, today)], why
 
 
@@ -188,8 +189,10 @@ async def extract(visit_type: str, transcript: str, rules: dict, today: date | N
         log.warning("LLM busy, falling back to rules")
         return None
     try:
-        attempts, why = await route(visit_type, transcript, rules, today)
-        if why:
+        # Off by default: on the Hinglish benchmark escalation changed no answer at 12x the cost (scripts/bench_models.py)
+        escalate = os.getenv("LLM_ESCALATE") == "1"
+        attempts, why = await route(visit_type, transcript, rules, today, escalate)
+        if why and escalate:
             log.info("escalated %s -> %s: %s", SMALL, STRONG, ", ".join(why))
         best = pick(attempts)
         return {"fields": best.fields, "model": best.model} if best else None

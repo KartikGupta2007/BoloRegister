@@ -54,7 +54,7 @@ _EN_TENS = {w: i * 10 for i, w in enumerate("twenty thirty forty fifty sixty sev
 _KILO = _n(["किलो", "केजी", "kg", "kilo"])
 _GRAM = _n(["ग्राम", "gram", "grams", "gm"])
 _FRACTION_PREFIX = {normalise(w): v for w, v in {
-    "साढ़े": 0.5, "sadhe": 0.5, "saadhe": 0.5, "सवा": 0.25, "sawa": 0.25, "पौने": -0.25, "paune": -0.25}.items()}
+    "साढ़े": 0.5, "sadhe": 0.5, "saadhe": 0.5, "sade": 0.5, "saade": 0.5, "सवा": 0.25, "sawa": 0.25, "पौने": -0.25, "paune": -0.25}.items()}
 _POINT = _n(["point", "पॉइंट", "प्वाइंट", "पॉइन्ट", "दशमलव", "dashamlav"])
 CORRECTION = _n(["नहीं", "नही", "nahi", "nahin", "nai", "no", "sorry", "सॉरी", "मतलब", "matlab", "यानी", "yani",
                  "गलत", "galat", "बोला", "bola", "actually", "wait", "रुको", "ruko"])
@@ -577,3 +577,9 @@ def extract(visit_type: str, transcript: str, today: date | None = None) -> dict
             out[f["key"]] = True
 
     return {"fields": {k: v for k, v in out.items() if v is not None}, "unplaced": unplaced}
+
+
+def bare_number(transcript: str) -> float | None:
+    """The one number in a short answer: "साढ़े छह" right after the app asked for Hb."""
+    nums = [t.num for t in tokenize(transcript) if t.num is not None]
+    return nums[0] if len(nums) == 1 else None

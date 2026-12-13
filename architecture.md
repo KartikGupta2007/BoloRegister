@@ -1,6 +1,6 @@
 # Architecture: BoloRegister
 
-A voice-first register for ASHA and Anganwadi workers. The worker speaks a home visit in her own language (10 supported: English plus nine Indian languages, see 4.5). The app fills the register row, flags risks, saves offline, and exports the register.
+A voice-first register for ASHA and Anganwadi workers. The worker speaks a home visit in her own language (10 supported: English plus nine Indian languages, see 4.6). The app fills the register row, flags risks, saves offline, and exports the register.
 
 This document covers the design, the speech pipeline, how it serves 150–200 concurrent workers (with measured load-test results), and what is deliberately left out.
 
@@ -34,7 +34,7 @@ flowchart LR
   subgraph Server["Docker: FastAPI + uvicorn x4"]
     API[REST API] --> EX{Extractor}
     EX -->|default, keyless| RULES[Rule parser<br/>+ per-language lexicons]
-    EX -->|if ANTHROPIC_API_KEY| LLM[Claude router<br/>Haiku, Opus if unsure]
+    EX -->|if ANTHROPIC_API_KEY| LLM[Claude Haiku<br/>checks the row]
     LLM -. error / busy .-> RULES
     API --> RISK[Risk rules<br/>MoHFW / MoWCD / WHO]
     API --> DB[(SQLite, WAL)]
@@ -94,12 +94,17 @@ sequenceDiagram
 |---|---|---|
 | `POST /api/login` | none | Worker ID + PIN → session token |
 | `GET /api/schemas` | none | Field definitions for the UI |
-| `POST /api/extract` | token | Transcript → fields, flags, missing fields, unplaced numbers, engine used |
+| `POST /api/demo-login` | none | Session for a random demo worker of a role, seeded with 3 past visits. Off when `SEED_DEMO` is not 1 |
+| `POST /api/extract` | token | Transcript → fields, flags, missing fields, unplaced numbers, engine used, names fixed from her dictionary. `fast: true` returns the rule parser's row only; `expect` names the field a bare number answers |
+| `POST /api/stt` | token | Audio (multipart) → transcript, language, engine, ms. Sarvam, then ElevenLabs. 20 per minute per worker, 3 MB cap |
+| `POST /api/tts` | token | Text → MP3 read-back (Sarvam Bulbul), cached by text |
 | `POST /api/check` | token | Re-validate edited fields and recompute flags |
-| `POST /api/visits` | token | Save a visit. Idempotent on the client-generated UUID |
+| `POST /api/visits` | token | Save a visit. Idempotent on the client-generated UUID. `heard` (what speech filled) teaches her dictionary |
 | `GET /api/visits` | token | This worker's visits only |
 | `GET /api/visits.csv` | token | Register export (UTF-8 with BOM so Excel shows Devanagari) |
-| `GET /api/health` | none | Liveness, and whether the LLM is enabled |
+| `GET /api/dictionary` | token | Her name corrections, for the phone's offline copy |
+| `GET /rules.json` | none | Lexicons, field limits and WHO tables for the phone's copy of the parser (`static/rules.js`). Outside `/api/` so the service worker caches it |
+| `GET /api/health` | none | Liveness, and whether the LLM, server speech and voice read-back are enabled |
 
 ---
 
@@ -116,7 +121,7 @@ Verified facts that shaped the client code ([research/tech.md §1](research/tech
 | `hi-IN` returns Devanagari **with digits** ("वजन 58", "120/80", "9.5"). English loanwords come back in Devanagari ("फीवर", "विजिट"). | The parser keyword lists include Devanagari loanwords. Hindi number words are still supported for other engines. |
 | "बटा" (as in 120 बटा 80) was misheard as "बात". | "बात" is accepted as a BP separator between two numbers. |
 | Needs a **secure context**: HTTPS, or `localhost`. | Testing from a phone needs an HTTPS URL (a deployed link or a tunnel), not the laptop's LAN IP. |
-| Audio goes to Google's speech service. There is no data-processing contract for this use. | The record screen tells the worker this, and the demo uses synthetic names only. Production needs a self-hosted or contracted engine (4.4). |
+| Audio goes to Google's speech service. There is no data-processing contract for this use. | The record screen tells the worker this, and the demo uses synthetic names only. With `SARVAM_API_KEY`, audio goes to Sarvam (servers in India) instead, and the record screen says so (4.4). Production needs a data-processing contract or a self-hosted engine (4.5). |
 
 ### 4.1b Mic behaviour (hold to talk, or tap for hands-free)
 
@@ -171,7 +176,8 @@ Modelled on dictation apps like Wispr Flow: speaking must never "break" the visi
 ### 4.3 Claude extractor (optional, `ANTHROPIC_API_KEY`)
 
 - **Extraction is a tool call.** The tool `fill_register_row` has a strict JSON schema generated from [app/schemas.py](app/schemas.py), with every field nullable, plus an `unclear` list where the model quotes what it could not place. `tool_choice` stays `auto`, because Opus 5.5 rejects forced tool use; the prompt asks for the call and `strict: true` guarantees the schema. `effort: low` keeps latency down.
-- **Routing.** The rule parser runs first, because it is free. Then `claude-haiku-5-5` fills the row. Its row is used unless one of these is true; then `claude-opus-5-5` fills the row again:
+- **Live path (Round 3).** The phone asks for the rule parser's row first (`fast: true`) and shows it within one round trip. It then asks again without `fast`; Haiku's row arrives in about 3 s, with a 6 s limit on the phone. Values Haiku changes flash once and are counted in a receipt line ("AI checked it in 2.5 s and changed 1"). Fields she edited by hand or answered by voice are never overwritten.
+- **Routing.** The rule parser runs first, because it is free. Then `claude-haiku-5-5` fills the row. With `LLM_ESCALATE=1`, its row is used unless one of these is true; then `claude-opus-5-5` fills the row again. Escalation is off by default because the benchmark below shows it changed no answer at 12 times the cost:
   - it disagrees with the rule parser on a field the parser found (two independent extractors agreeing is the confidence signal);
   - its `unclear` list is not empty;
   - a value fails the range checks;
@@ -187,16 +193,36 @@ Modelled on dictation apps like Wispr Flow: speaking must never "break" the visi
 - **Concurrency cap:** 16 in-flight calls per worker process (`LLM_MAX_CONCURRENCY`), so a burst of 200 users cannot pile up unbounded requests.
 - The model only extracts. Validation and risk flags run on its output exactly as on the rule parser's.
 
-### 4.4 Speech upgrade path (not built for Round 2)
+### 4.4 Server speech (Round 3, optional `SARVAM_API_KEY`)
+
+- **Capture.** `MediaRecorder` with echo cancellation and noise suppression; webm/opus on Android, mp4 on iPhone, uploaded as-is. A level meter (Web Audio `AnalyserNode`) rejects recordings with no speech before upload. Recording stops at 28 s, because Sarvam's real-time API takes 30 s per request.
+- **Transcription.** `saaras:v4`, `mode=codemix`, language `unknown` (auto-detect) by default. Key terms: register words (BP, Hb, IFA, MUAC, Td) and up to 35 names from her own corrections and visits. ElevenLabs Scribe v2 takes over on any Sarvam error or after 7 s. After a server failure, the phone uses the browser's recogniser for 2 minutes.
+- **Nothing lost.** With no signal, or when every engine fails, the recording goes to IndexedDB under a UUID. On `online` and at app start, waiting recordings are transcribed and shown on the home screen as "Ready to check". She opens each one, checks it, and saves it; nothing is saved without her. The recording is deleted only when the visit is saved or queued.
+- **Read-back.** After each fill: name, serious risk signs, then a question for the first missing key value (ANC: name, month, BP, Hb, weight; child: name, age, weight, MUAC). Text from the UI language's strings; audio from Sarvam `bulbul:v3`, cached per text, else the phone's `speechSynthesis` voice if one exists for the language, else text only. The first tap plays a silent clip so iPhones allow audio later.
+- **Voice patch.** **Answer** records her reply and stops 1.4 s after she stops talking. Only that reply is parsed; a single number goes to the field that was asked for ("साढ़े छह" after "Tell me the Hb" gives Hb 6.5). One to three words containing "save" (in any of the 10 scripts) save the visit.
+- **Her dictionary.** Table `corrections(worker_id, field, heard, fixed, count)`. On save, names (woman, husband, mother) that differ from what speech filled are stored. On extract, an exact case-insensitive match is replaced and listed under `learned`. No fuzzy matching: Sunita and Sunaina are different women.
+- **No internet.** [static/rules.js](static/rules.js) is the parser and risk rules in JavaScript; its data (lexicons, field limits, WHO tables) comes from `GET /rules.json`, built from the same Python modules, so words and limits are never copied by hand. [tests/test_rules_js.py](tests/test_rules_js.py) runs every test sentence through both and requires identical rows and flags. With no signal, or when the server takes over 2.5 s, the phone fills the row, applies her dictionary (a copy from `GET /api/dictionary`, updated on each save) and computes the flags itself. Speech uses Chrome's on-device recogniser (`processLocally`) when its language pack was installed on an earlier mic tap; otherwise the recording waits in IndexedDB, or she types. The read-back prefers a voice that works offline (`localService`).
+- **Fallback demo.** `?safe=1` forces browser speech, rules only and no audio, in case the venue network fails.
+
+### 4.4b Phone callback (Round 3, optional `BOLNA_*`)
+
+- **Start.** `POST /api/call` (logged-in worker, 10-digit number) asks Bolna to call her with `worker_name` and a short `call_id`. Limits: one call a minute per worker, set before the outbound request so parallel taps ring once, and `CALLS_PER_HOUR` in total.
+- **Roles.** Bolna runs speech to text (Sarvam saaras:v4, Hindi, medical key terms), the language model (GPT-5.6, which only talks) and the voice. The server owns the row. The agent calls three tools on `/api/call/*`, each checked against `X-Api-Secret`: `listen` (her words), `find_visit` (an old entry by name) and `save_visit`.
+- **listen.** Parses her words with the rule parser and `clean_fields`, applies her dictionary, and returns facts: what was noted or changed, any impossible value with its valid range, the next question, and a suggested sentence. It handles "nahi, X hai" corrections, a bare number for the field just asked (short replies only), a unit answer for the asked field ("15 सेंटीमीटर" for MUAC), greetings that are not names, and "पता नहीं" (skips optional fields only).
+- **Save lock.** A save needs a complete row, a read-back, and then her own reply: a whole-word yes and no refusal ("मत", "नहीं", "roko"). Her yes may arrive through `listen` or `save_visit`; a lock and the empty-row check make a retried save a no-op. Edits update the row and write `visit_edits`.
+- **Why the lock is on the server.** A realtime speech-to-speech model invented a visit in testing and saved it without her yes. Since then nothing the model says can save on its own.
+- **State.** Call state lives in process memory for 30 minutes (one Render process); `shortcut:` noted in the code for several processes.
+
+### 4.5 Other speech options considered
 
 | Option | Why | Cost and capacity ([research/tech.md](research/tech.md) §2, §3, Recommendation) |
 |---|---|---|
 | **Vosk `small-hi-0.22`** in a second container | Keyless, self-hosted, audio stays in our infrastructure, works on any browser via `MediaRecorder` | 42 MB, Apache-2.0, WER about 21–25%. Estimated about 2.3 vCPU-s per 15 s clip. One 4-vCPU box serves 200 workers at normal load; up to 3 boxes at a burst where every worker records in the same minute |
 | **Sarvam `saaras:v4`**, `codemix` mode | Best Hinglish evidence; English in Latin script plus digits | ₹0.49 per minute; about ₹14,700 per 30 days for 200 workers × 20 clips × 15 s |
 | IndicConformer / IndicWhisper | Best open-model accuracy (WER about 10–14%) | Needs a GPU to serve 200 users |
-| Chrome on-device `hi-IN` (`processLocally`) | Offline speech on desktop Chrome | Not available on Android; quality untested |
+| Chrome on-device `hi-IN` (`processLocally`) | Offline speech on desktop Chrome | Used when there is no signal and the pack is installed (4.4). Not available on Android Chrome; quality untested |
 
-### 4.5 Languages
+### 4.6 Languages
 
 The app opens in English. A worker picks her language on the sign-in screen or from the header; the choice is saved on the phone.
 
@@ -240,7 +266,7 @@ visits   (id PK  -- client UUID, worker_id FK, visit_type, transcript,
 INDEX visits_by_worker (worker_id, visit_type, recorded_at DESC)
 ```
 
-- **Offline first.** The service worker caches the app shell (network-first, cache fallback). A visit that cannot be saved, because the phone is offline or the server returned 5xx, goes into the phone's queue. The header shows "N सिंक बाकी". The queue is flushed when the `online` event fires and when the app opens.
+- **Offline first.** The service worker caches the app shell (network-first, cache fallback). A visit that cannot be saved, because the phone is offline or the server returned 5xx, goes into the phone's queue. The header shows "N सिंक बाकी". The queue is flushed when the `online` event fires, when the app opens, and every 30 s while visits wait (a weak signal may never fire `online`). Each queued visit carries its worker ID, so a shared phone never sends one under another login. Queued visits show in the register with their flags, computed on the phone. The last copy of the register is kept on the phone for offline viewing and cleared on logout.
 - **Idempotent sync.** The phone generates the visit's UUID. The server uses `INSERT OR IGNORE`, so a retry after a lost response never creates a duplicate. A UUID owned by another worker returns `409`, never their data.
 - **`recorded_at` vs `synced_at`.** The register uses the time the worker spoke, not the time it synced.
 - **Limits.** localStorage holds about 5 MiB, which is thousands of visits. The planned upgrade is an IndexedDB outbox with Background Sync ([research/tech.md §4](research/tech.md)).
@@ -280,7 +306,7 @@ Setup: Apple M3, 8 cores. The client runs on the same machine, across 8 processe
 
 ### 7.3 What makes it scale
 
-1. **No server-side speech.** This is the single biggest factor. A self-hosted speech engine would cost about 2.3 vCPU-seconds per clip (4.4).
+1. **No server-side speech.** This is the single biggest factor. A self-hosted speech engine would cost about 2.3 vCPU-seconds per clip (4.5). Sarvam (4.4) moves that cost to an API at ₹0.49 per minute.
 2. **4 uvicorn worker processes.** Sync endpoints run in the threadpool; the LLM call is async and capped by a semaphore.
 3. **SQLite in WAL mode.** Readers never block the writer. `busy_timeout` is 15 s. Indexed per-worker queries.
 4. **Small, idempotent requests**, plus a client retry queue that also covers 5xx responses.
@@ -292,7 +318,7 @@ Setup: Apple M3, 8 cores. The client runs on the same machine, across 8 processe
 |---|---|---|
 | 1 | Sustained writes over about 100/s, or more than one server | Swap SQLite for Postgres. All SQL is in [app/db.py](app/db.py) plus three short queries in [app/main.py](app/main.py), so the switch is small |
 | 2 | One box saturated | Run N API containers behind a load balancer. The app is stateless; sessions live in the DB |
-| 3 | Self-hosted speech (DPDP, or offline) | A separate Vosk or IndicConformer service, scaled on its own per the capacity table in 4.4 |
+| 3 | Self-hosted speech (DPDP, or offline) | A separate Vosk or IndicConformer service, scaled on its own per the capacity table in 4.5 |
 | 4 | State rollout | A district-level deployment in an Indian region, plus state API integration for Poshan Tracker and RCH |
 
 ---
@@ -319,8 +345,8 @@ Setup: Apple M3, 8 cores. The client runs on the same machine, across 8 processe
 ## 9. Repository layout and how to verify
 
 ```
-app/            FastAPI app: main.py, parser.py, llm.py, risk.py, schemas.py, db.py, who_wfa.py, lexicon/
-static/         Phone app: index.html, app.js, styles.css, sw.js, i18n/
+app/            FastAPI app: main.py, parser.py, llm.py, speech.py, calls.py, risk.py, schemas.py, db.py, who_wfa.py, lexicon/
+static/         Phone app: index.html, app.js, rules.js, styles.css, sw.js, i18n/
 tests/          pytest: parser cases, risk rules, end-to-end API flow, 10 languages, garbled-speech fuzzing
 scripts/        loadtest.py (200 concurrent users), eval_parser.py (accuracy on research utterances),
                 bench_models.py (rules vs Claude models vs router on Hinglish notes)
@@ -331,7 +357,7 @@ docs/           README images
 
 ```bash
 docker compose up --build                             # http://localhost:8000, no keys needed
-pip install -r requirements-dev.txt && pytest -q      # 178 tests
+pip install -r requirements-dev.txt && pytest -q      # 202 tests
 python scripts/eval_parser.py                         # parser field accuracy
 python scripts/bench_models.py                        # accuracy, latency, cost per model (needs a key for the models)
 python scripts/loadtest.py --base http://localhost:8000 --users 200 --duration 60 --think 3
@@ -346,4 +372,4 @@ python scripts/loadtest.py --base http://localhost:8000 --users 200 --duration 6
 - Self-hosted speech (Vosk), and the IndexedDB outbox for audio recorded offline.
 - Reading values back aloud for confirmation (TTS). Today, confirmation is visual.
 - Visit-to-visit rules, such as monthly weight gain and growth faltering. These need the previous visit, which is stored but not yet used.
-- Odia, Assamese, Urdu (right-to-left layout) and dialects such as Bhojpuri and Awadhi. A new language is one UI file and one lexicon file (4.5).
+- Odia, Assamese, Urdu (right-to-left layout) and dialects such as Bhojpuri and Awadhi. A new language is one UI file and one lexicon file (4.6).

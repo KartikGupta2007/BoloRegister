@@ -1,7 +1,7 @@
 // App-shell cache so the app opens with no network. API calls are never cached.
-const CACHE = 'boloregister-v2';
+const CACHE = 'boloregister-v7';
 // Other languages' files are cached the first time they are fetched.
-const SHELL = ['/', '/index.html', '/app.js', '/styles.css', '/i18n/en.json'];
+const SHELL = ['/', '/index.html', '/app.js', '/rules.js', '/rules.json', '/styles.css', '/i18n/en.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

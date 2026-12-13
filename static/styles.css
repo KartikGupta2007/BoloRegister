@@ -212,8 +212,28 @@ fieldset.field { border: 0; padding: 0; margin: 4px 0 0; }
   border-radius: 999px; padding: 7px 12px; background: #fff; }
 .multi input { width: 18px; height: 18px; min-height: 0; accent-color: var(--high); }
 .multi label:has(input:checked) { border-color: var(--high); background: var(--high-bg); color: var(--high); }
-.save-bar { position: sticky; bottom: 0; padding: 4px 0 calc(12px + env(safe-area-inset-bottom));
+.save-bar { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: stretch; padding: 14px 0 calc(12px + env(safe-area-inset-bottom));
   background: linear-gradient(rgba(237, 241, 245, 0), var(--paper) 35%); }
+.save-bar .big { margin-top: 0; flex: 1; }
+/* Answer by voice: the app asked for one missing value; this records the reply and patches the row */
+.answer { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px; min-height: 56px; border-radius: 999px;
+  background: var(--rani-soft); color: var(--rani-deep); font-weight: 700; border: 1.5px solid var(--rani); touch-action: manipulation; }
+.answer.listening { background: var(--high); border-color: var(--high); color: #fff; }
+.answer.listening::after { content: ""; position: absolute; inset: -1.5px; border-radius: inherit; border: 3px solid var(--high); animation: ring 1.6s ease-out infinite; }
+.readback { display: grid; gap: 6px; background: var(--rani-soft); border-radius: 14px; padding: 12px 14px; margin: 4px 0 8px; }
+#rb-text { margin: 0; font-size: 1.15rem; font-weight: 700; line-height: 1.35; color: var(--rani-deep); }
+.voice-toggle { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: .88rem; color: var(--muted); }
+.voice-toggle input { width: 20px; height: 20px; min-height: 0; accent-color: var(--rani); }
+.receipt { display: block; margin-top: 4px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.chip.learned { border: 0; background: var(--ok-bg); color: var(--ok); font-weight: 600; white-space: normal; }
+/* a value the AI check or a voice answer changed: one short flash so she sees what moved */
+.form .field.pulse { animation: pulse 1.6s ease-out; border-radius: 8px; }
+@keyframes pulse { from { background-color: #ffe08a; } to { background-color: transparent; } }
+.try { display: grid; gap: 0; margin-bottom: 18px; }
+.try .big { margin-top: 0; }
+#waiting h2 { margin-top: 1.4rem; }
+.wait-row { display: grid; gap: 4px; width: 100%; text-align: left; }
+.wait-row .wait-text { color: var(--muted); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 360px) { .form { grid-template-columns: 1fr; } }
 
 /* Register */
@@ -231,7 +251,8 @@ td.num { color: var(--muted); border-right: 2px solid var(--margin); }
 tr.risk-high td:first-child { box-shadow: inset 4px 0 0 var(--high); }
 tr.risk-medium td:first-child { box-shadow: inset 4px 0 0 var(--med); }
 
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 18px;
+/* above the sticky Answer/Save bar, and taps pass through it */
+.toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); pointer-events: none; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 18px;
   border-radius: 12px; width: max-content; max-width: calc(100% - 32px); box-shadow: 0 10px 30px rgba(23, 32, 54, .3); z-index: 10; font-weight: 600; }
 .print-only { display: none; }
 
@@ -249,6 +270,7 @@ tr.risk-medium td:first-child { box-shadow: inset 4px 0 0 var(--med); }
   .mic.listening::before, .mic.listening::after { animation: none; opacity: .4; transform: scale(1.2); }
   .meter.hearing i { animation: none; height: 18px; }
   .form .field.filled input:not([type="checkbox"]), .form .field.filled select { animation: none; }
+  .form .field.pulse, .answer.listening::after { animation: none; }
 }
 @media print {
   @page { size: A4 landscape; margin: 10mm; }
@@ -260,3 +282,4 @@ tr.risk-medium td:first-child { box-shadow: inset 4px 0 0 var(--med); }
   th, td { white-space: normal; border: 1px solid #999; padding: 4px 6px; }
   th { position: static; background: #eee; }
 }
+#call-form label { margin: 14px 0; }

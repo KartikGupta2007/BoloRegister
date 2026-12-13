@@ -46,6 +46,12 @@ const S = {
   schemas: store.get('schemas', null),
   lang: store.get('lang', 'en'),
   speech: store.get('speech', null),
+  caps: store.get('caps', { llm: false, stt: false, tts: false }), // what the server offers; cached for offline starts
+  sttDown: 0,
+  edited: new Set(), // fields she changed by hand: an AI check never overwrites them
+  heard: {}, // fields as speech filled them; her corrections to names teach the server
+  ask: null, // the field the app last asked for out loud
+  audioId: null, // offline recording this visit came from
   vt: 'anc',
   regVt: 'anc',
   review: null,
@@ -72,12 +78,22 @@ function applyI18n() {
   }, el('span', { class: 'native' }, native), code === 'en' ? null : el('small', { lang: 'en' }, english)));
   $('#login-langs').replaceChildren(...tiles(setLang));
   $('#lang-grid').replaceChildren(...tiles((c) => { $('#lang-dialog').close(); setLang(c); }));
-  $('#lang').replaceChildren(...LANGS.map(([, native, english, speech]) => el('option', { value: speech, selected: speech === speechLang() },
-    english === native ? native : `${native} (${english})`)));
+  renderLangSelect();
   updateSync();
 }
 
-const speechLang = () => S.speech || langOf(S.lang)[3];
+const SAFE = new URLSearchParams(location.search).has('safe'); // fallback demo: browser speech, rules only, no voice reply
+// Server speech when it is set up; after a failure, the browser's recogniser for 2 minutes
+const useServer = () => !SAFE && S.caps.stt && !!window.MediaRecorder && !!navigator.mediaDevices?.getUserMedia
+  && Date.now() - S.sttDown > 120000;
+const speechLang = () => (S.speech && S.speech !== 'auto' ? S.speech : langOf(S.lang)[3]);
+const pickedLang = () => (useServer() ? S.speech || 'auto' : speechLang());
+function renderLangSelect() {
+  const cur = pickedLang();
+  $('#lang').replaceChildren(...(useServer() ? [el('option', { value: 'auto', selected: cur === 'auto' }, t('rec.lang_auto'))] : []),
+    ...LANGS.map(([, native, english, speech]) => el('option', { value: speech, selected: speech === cur },
+      english === native ? native : `${native} (${english})`)));
+}
 
 async function setLang(code) {
   S.speech = null; // speech follows the new UI language; the record screen can still change it
@@ -100,7 +116,8 @@ function rerender() {
 
 // ---------- API + offline queue ----------
 async function api(path, opts = {}) {
-  const headers = { 'Content-Type': 'application/json', ...(S.token ? { Authorization: `Bearer ${S.token}` } : {}) };
+  const headers = { ...(opts.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(S.token ? { Authorization: `Bearer ${S.token}` } : {}) };
   const res = await fetch(path, { ...opts, headers });
   if (res.status === 401 && S.token) { logout(); throw Object.assign(new Error('session expired'), { status: 401 }); }
   if (!res.ok) {
@@ -112,33 +129,115 @@ async function api(path, opts = {}) {
 }
 const isNetworkError = (e) => e && e.status === undefined;
 
+// Visits saved with no signal. Each carries its worker, so a shared phone never sends one under someone else's login.
 const queue = () => store.get('queue', []);
-function enqueue(v) { store.set('queue', [...queue(), v]); updateSync(); }
+const myQueue = () => queue().filter((v) => v.worker === S.worker?.id);
+function enqueue(v) { store.set('queue', [...queue(), { ...v, worker: S.worker.id }]); updateSync(); }
 
+let flushing = false;
 async function flush() {
-  for (const v of queue()) {
-    try {
-      await api('/api/visits', { method: 'POST', body: JSON.stringify(v) });
-    } catch (e) {
-      if (isNetworkError(e) || e.status >= 500) break;
-      if (e.status !== 409) continue; // keep it for a later retry; 409 = already stored
+  if (flushing || !S.token) return;
+  flushing = true;
+  const tok = S.token; // she may log out mid-sync: never send her visits under the next login
+  let sent = 0;
+  try {
+    for (const v of myQueue()) {
+      if (S.token !== tok) break;
+      try {
+        await api('/api/visits', { method: 'POST', body: JSON.stringify(v) }); // same id twice is stored once
+        sent += 1;
+      } catch (e) {
+        if (isNetworkError(e) || e.status >= 500) break;
+        if (e.status !== 409) continue; // keep it for a later retry; 409 = already stored
+      }
+      store.set('queue', queue().filter((q) => q.id !== v.id));
     }
-    store.set('queue', queue().filter((q) => q.id !== v.id));
-  }
+  } finally { flushing = false; }
   updateSync();
+  if (sent) { toast(t('sync.sent', { n: sent })); if (S.view === 'home') goHome(); }
 }
+setInterval(() => { if (navigator.onLine && myQueue().length) flush(); }, 30000); // a weak signal never fires 'online'
 
 function updateSync() {
   const b = $('#sync');
-  const n = queue().length;
+  const n = myQueue().length;
   b.hidden = !S.token;
   b.className = 'sync' + (!navigator.onLine ? ' offline' : n ? ' pending' : '');
   const text = !navigator.onLine ? (n ? t('sync.offline_n', { n }) : t('sync.offline')) : n ? t('sync.pending', { n }) : t('sync.ok');
   b.title = text;
   b.replaceChildren(el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { class: 'txt' }, text));
 }
-window.addEventListener('online', () => { flush(); toast(t('sync.back_online')); });
+window.addEventListener('online', () => { flush(); drainAudio(); toast(t('sync.back_online')); });
 window.addEventListener('offline', updateSync);
+
+// ---------- The same rules on the phone (static/rules.js) ----------
+// No signal still gives a filled row, danger signs and her name corrections; the server checks everything again on sync.
+async function loadRules() {
+  let data = null;
+  try { const r = await fetch('/rules.json'); if (r.ok) { data = await r.json(); store.set('rules', data); } } catch { /* offline */ }
+  try { Rules.init(data || store.get('rules', null)); S.rulesOk = true; } catch { S.rulesOk = false; }
+}
+
+// Ask the server; with no signal, a slow network or a server error, run the same rules here
+async function orLocal(call, local) {
+  if (S.rulesOk && !navigator.onLine) return local();
+  try { return await call(AbortSignal.timeout?.(2500)); }
+  catch (e) { if (S.rulesOk && (isNetworkError(e) || e.status >= 500)) return local(); throw e; }
+}
+
+// Mirrors /api/extract with fast=true
+function localExtract(transcript, expect) {
+  let parsed = { fields: {}, unplaced: [] };
+  try { parsed = Rules.extract(S.vt, transcript); } catch { /* a sentence the rules can't handle: she fills it by hand */ }
+  let raw = Rules.review(S.vt, parsed.fields).fields;
+  if (expect && !(expect in raw) && fieldsOf(S.vt).some((f) => f.key === expect && (f.type === 'int' || f.type === 'float'))) {
+    const nums = Rules.numbers(transcript);
+    if (nums.length === 1) raw = { ...raw, [expect]: nums[0] };
+  }
+  const { fields, learned } = applyLearned(raw);
+  return { ...Rules.review(S.vt, fields), engine: 'rules', model: null, unplaced: parsed.unplaced, learned, local: true };
+}
+const quickExtract = (transcript, expect = null) => orLocal(
+  (signal) => api('/api/extract', { method: 'POST', body: JSON.stringify({ visit_type: S.vt, transcript, fast: true, expect }), signal }),
+  () => localExtract(transcript, expect));
+const localFlags = (v) => (S.rulesOk ? Rules.review(v.visit_type, v.fields).flags : []);
+
+// Her dictionary (db.apply_learned / db.learn): exact matches only
+const LEARN = ['name', 'husband_name', 'mother_name'];
+const normName = (v) => String(v).toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+function applyLearned(fields) {
+  const dict = store.get('dict', []);
+  const out = { ...fields };
+  const learned = [];
+  for (const f of LEARN) {
+    const hit = fields[f] && dict.find((d) => d.field === f && d.heard === normName(fields[f]));
+    if (hit) { learned.push({ field: f, heard: fields[f], fixed: hit.fixed }); out[f] = hit.fixed; }
+  }
+  return { fields: out, learned };
+}
+function learnHere(heard, final) {
+  let dict = store.get('dict', []);
+  for (const f of LEARN) {
+    if (!heard[f] || !final[f] || normName(heard[f]) === normName(final[f])) continue;
+    const h = normName(heard[f]).slice(0, 80);
+    dict = [{ field: f, heard: h, fixed: String(final[f]).trim() }, ...dict.filter((d) => !(d.field === f && d.heard === h))];
+  }
+  store.set('dict', dict);
+}
+
+// Speech with no signal: Chrome's on-device recogniser (desktop Chrome 142+, Hindi and English packs so far).
+// The pack is installed on a mic tap while online; on phones without it, recordings wait on the phone instead.
+const ondevice = store.get('ondevice', {});
+const deviceLang = (l) => (l.startsWith('en-') ? 'en-US' : l);
+const localSpeech = () => !!SR?.available && ondevice[deviceLang(speechLang())] === true;
+const triedPack = new Set();
+function prepareOffline() { // runs inside her tap: install() may need it to download the pack
+  const lang = deviceLang(speechLang());
+  if (!SR?.install || ondevice[lang] || triedPack.has(lang)) return;
+  triedPack.add(lang);
+  SR.install({ langs: [lang], processLocally: true })
+    .then((ok) => { if (ok) { ondevice[lang] = true; store.set('ondevice', ondevice); } }).catch(() => {});
+}
 
 // ---------- UI helpers ----------
 let toastTimer;
@@ -152,6 +251,8 @@ function toast(msg) {
 
 function show(view) {
   stopMic({ discard: true });
+  hush();
+  if (view !== 'record') releaseMic(); // the phone's mic light goes off outside the record screen
   S.view = view;
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== `v-${view}`; });
   updateSync();
@@ -193,20 +294,30 @@ $('#login-form').addEventListener('submit', async (e) => {
   const err = $('#login-err');
   err.hidden = true;
   try {
-    const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ worker_id: $('#wid').value, pin: $('#pin').value }) });
-    S.token = r.token; S.worker = r.worker;
-    store.set('token', r.token); store.set('worker', r.worker);
-    S.vt = S.regVt = r.worker.role === 'aww' ? 'child' : 'anc';
-    await start();
+    await signedIn(await api('/api/login', { method: 'POST', body: JSON.stringify({ worker_id: $('#wid').value, pin: $('#pin').value }) }));
   } catch (ex) {
     err.textContent = isNetworkError(ex) ? t('login.err_offline') : t('login.err_wrong');
     err.hidden = false;
   }
 });
+// One tap for testers: a random demo worker with a few past visits, no ID or PIN
+document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', async () => {
+  b.disabled = true;
+  try { await signedIn(await api('/api/demo-login', { method: 'POST', body: JSON.stringify({ role: b.dataset.demo }) })); }
+  catch (ex) { toast(isNetworkError(ex) ? t('login.err_offline') : ex.message); }
+  finally { b.disabled = false; }
+}));
+
+async function signedIn(r) {
+  S.token = r.token; S.worker = r.worker;
+  store.set('token', r.token); store.set('worker', r.worker);
+  S.vt = S.regVt = r.worker.role === 'aww' ? 'child' : 'anc';
+  await start();
+}
 
 function logout() {
   S.token = S.worker = null;
-  store.del('token'); store.del('worker');
+  ['token', 'worker', 'dict', 'recent', 'reg.anc', 'reg.child', 'phone'].forEach((k) => store.del(k)); // her copies leave with her
   $('#pin').value = '';
   show('login');
 }
@@ -214,6 +325,16 @@ $('#logout').addEventListener('click', logout);
 
 async function start() {
   try { S.schemas = await api('/api/schemas'); store.set('schemas', S.schemas); } catch (e) { if (!S.schemas) throw e; }
+  loadRules();
+  api('/api/dictionary').then((d) => store.set('dict', d)).catch(() => { /* offline: keep the last copy */ });
+  api('/api/health').then((h) => {
+    const hadCall = S.caps.call;
+    S.caps = { llm: !!h.llm, stt: !!h.stt, tts: !!h.tts, call: !!h.call };
+    store.set('caps', S.caps);
+    if (S.view === 'home' && S.caps.call !== hadCall) goHome(); // show or hide the call button
+    renderLangSelect();
+    drainAudio();
+  }).catch(() => { /* offline: keep the last known capabilities */ });
   await goHome();
   flush();
 }
@@ -221,6 +342,27 @@ async function start() {
 // ---------- Home ----------
 const myVt = () => (S.worker.role === 'aww' ? 'child' : 'anc');
 $('#rec-main').addEventListener('click', () => openRecord(myVt()));
+
+// "Call me": the voice agent rings her phone (any phone, even a keypad one) and fills the visit by talking.
+function openCall() {
+  $('#call-phone').value = store.get('phone', '');
+  $('#call-err').textContent = '';
+  $('#call-dialog').showModal();
+}
+$('#call-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const phone = $('#call-phone').value.trim();
+  const btn = e.submitter; btn.disabled = true;
+  try {
+    await api('/api/call', { method: 'POST', body: JSON.stringify({ phone }) });
+    store.set('phone', phone);
+    $('#call-dialog').close();
+    toast(t('call.ringing', { phone }));
+  } catch (err) {
+    $('#call-err').textContent = t(isNetworkError(err) ? 'call.net' // a toast would sit behind the open dialog
+      : { 403: 'call.unverified', 422: 'call.bad_number', 429: 'call.wait' }[err.status] || 'call.failed');
+  } finally { btn.disabled = false; }
+});
 
 async function goHome() {
   show('home');
@@ -232,11 +374,16 @@ async function goHome() {
   const other = Object.keys(S.schemas).find((vt) => vt !== myVt());
   $('#secondary').replaceChildren(
     el('button', { class: 'ghost', type: 'button', onclick: () => openRegister(myVt()) }, icon('i-book'), t('home.view_register')),
-    el('button', { class: 'ghost', type: 'button', onclick: () => openRecord(other) }, icon('i-mic'), t('home.record_other', { vt: t(`vt.${other}`) })));
+    el('button', { class: 'ghost', type: 'button', onclick: () => openRecord(other) }, icon('i-mic'), t('home.record_other', { vt: t(`vt.${other}`) })),
+    ...(S.caps.call ? [el('button', { class: 'ghost', type: 'button', onclick: openCall }, icon('i-phone'), t('home.call_me'))] : []));
 
-  const pending = queue().map((v) => ({ ...v, flags: [], pending: true }));
-  let saved = [];
-  try { saved = await api('/api/visits?limit=100'); } catch { /* offline: show pending only */ }
+  renderWaiting();
+  const pending = myQueue().map((v) => ({ ...v, flags: localFlags(v), pending: true }));
+  let saved;
+  const me = S.worker.id;
+  try { saved = await api('/api/visits?limit=100'); if (S.worker?.id !== me) return; store.set('recent', saved); }
+  catch { saved = store.get('recent', []); }
+  saved = saved.filter((v) => !pending.some((p) => p.id === v.id));
   if (S.view !== 'home') return;
   const today = [...pending, ...saved].filter((v) => isToday(v.recorded_at));
   const stat = (n, label, cls) => el('div', { class: `stat ${cls}` }, el('b', {}, String(n)), el('span', {}, label));
@@ -293,23 +440,36 @@ function openRecord(vt) {
   M.segs = [];
   showUndo();
   $('#review').hidden = true;
-  $('#lang').value = speechLang();
+  $('#readback').hidden = true;
+  S.audioId = null;
+  renderLangSelect();
+  const priv = useServer() ? 'rec.privacy_server' : 'rec.privacy';
+  $('#privacy').dataset.i18n = priv;
+  $('#privacy').textContent = t(priv);
   renderSamples();
   setMic(false);
+  if (/FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent)) toast(t('rec.open_browser'));
 }
 
 $('#lang').addEventListener('change', (e) => { S.speech = e.target.value; store.set('speech', S.speech); });
 
 // ---------- Mic: hold to talk, or tap once for hands-free ----------
-// Speech arrives in parts ("segments"). Pauses, Chrome's restarts and network blips never lose a part,
-// and the worker can take the last part back by voice ("scratch that") or with the Undo button.
+// Two engines. With server speech set up, the phone records audio and the server writes it down (Sarvam, then
+// ElevenLabs): it handles Hinglish, and a recording made with no signal waits on the phone instead of being lost.
+// Otherwise the browser's own recogniser, which streams words as she speaks. Speech arrives in parts ("segments");
+// the worker can take the last part back by voice ("scratch that") or with the Undo button.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const SCRATCH = /(?:^|\s)(scratch that|delete that|undo that|cancel that|मिटा दो|हटा दो|mita do|hata do)[\s.!?।]*$/i;
 const FILLER = /(^|\s)(?:um+|uh+|uhm|hmm+|erm?|अं|उम्म|हम्म)(?=\s|$)/gi;
 const HOLD_MS = 400; // pressed longer than this = push-to-talk; shorter = tap for hands-free
 const IDLE_MS = 30000; // hands-free stops itself after this much silence
+const MAX_REC_MS = 28000; // the server's real-time speech API takes 30 s per request
+const VOICE_RMS = 0.02; // louder than this counts as speech (noise suppression is on)
 const M = { want: false, mode: '', rec: null, base: '', segs: [], from: 0, interim: '', retries: 0, err: null,
-  t0: 0, heard: 0, voice: 0, tick: null, downAt: 0, tapToStop: false, fillAfter: true, discard: false };
+  t0: 0, heard: 0, voice: 0, tick: null, downAt: 0, tapToStop: false, fillAfter: true, discard: false,
+  server: false, local: false, patch: null, busy: false, stt: null };
+const R = { stream: null, rec: null, ctx: null, an: null, buf: null, chunks: [], voiced: 0 };
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 // "um", and the same word twice in a row (stutter, or Chrome repeating itself after a restart)
 const tidy = (text) => text.replace(FILLER, ' ').split(/\s+/).filter((w, i, a) => w && w.toLowerCase() !== (a[i - 1] || '').toLowerCase()).join(' ');
@@ -338,23 +498,32 @@ function addFinal(text) {
 }
 
 function setMic(on) {
-  const mic = $('#mic');
-  mic.classList.toggle('listening', on);
-  mic.setAttribute('aria-pressed', String(on));
-  mic.setAttribute('aria-label', t(on ? 'rec.stop' : 'rec.start'));
+  const can = useServer() || !!SR;
+  for (const b of [$('#mic'), $('#answer')]) {
+    b.classList.toggle('listening', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+  $('#mic').setAttribute('aria-label', t(on ? 'rec.stop' : 'rec.start'));
   $('#meter').hidden = !on;
-  $('#mic-hint').hidden = on || !SR;
+  $('#mic-hint').hidden = on || !can;
   $('#transcript').readOnly = on; // typing while speech is arriving would be overwritten
   if (!on) $('#live').textContent = '';
-  status(!SR ? t('rec.no_speech_support') : !on ? t('rec.tap_to_speak') : M.mode === 'hold' ? t('rec.holding') : t('rec.listening'));
+  status(M.busy ? t('rec.writing') : !can ? t('rec.no_speech_support') : !on ? t('rec.tap_to_speak')
+    : M.mode === 'hold' ? t('rec.holding') : t('rec.listening'));
 }
 const status = (msg) => { $('#mic-status').textContent = msg; };
 
-function startMic(mode) {
+// patch: {expect} when she is answering the question the app read out; her words then fix just those fields
+function startMic(mode, patch = null) {
+  if (M.want || M.busy) return;
+  hush();
+  const local = !navigator.onLine && localSpeech();
+  if (navigator.onLine) prepareOffline();
+  if (useServer() && !local) { startRecorder(mode, patch); return; } // offline, the recording waits on the phone
   if (!SR) { toast(t('rec.no_speech_support')); return; }
-  if (M.want) return;
-  if (!navigator.onLine) { toast(t('rec.net_needed')); return; } // Chrome's recogniser is online-only
-  Object.assign(M, { want: true, mode, base: $('#transcript').value.trim(), segs: [], retries: 0, err: null,
+  if (!navigator.onLine && !local) { toast(t('rec.net_needed')); return; } // no on-device pack: Chrome's recogniser is online-only
+  if (local) toast(t('rec.listen_local'));
+  Object.assign(M, { want: true, server: false, local, mode, patch, base: $('#transcript').value.trim(), segs: [], retries: 0, err: null,
     t0: Date.now(), heard: Date.now(), fillAfter: true, discard: false });
   setMic(true);
   clearInterval(M.tick);
@@ -363,9 +532,13 @@ function startMic(mode) {
 }
 
 function stopMic({ fill: fillAfter = true, discard = false } = {}) {
-  if (!M.want && !M.rec) return;
+  if (!M.want && !M.rec && !R.rec) return;
   Object.assign(M, { want: false, fillAfter, discard });
   clearInterval(M.tick);
+  if (M.server) { // onstop sends the audio; if the recorder never started there is nothing to send
+    if (R.rec && R.rec.state !== 'inactive') R.rec.stop(); else if (!R.rec) setMic(false);
+    return;
+  }
   if (M.rec) { try { discard ? M.rec.abort() : M.rec.stop(); } catch { finish(); } } else finish(); // onend calls finish
 }
 
@@ -373,7 +546,9 @@ function finish() {
   if (!M.discard && M.interim) addFinal(M.interim); // words cut off by a break are kept, not lost
   M.interim = '';
   setMic(false);
-  if (!M.discard && M.fillAfter && $('#transcript').value.trim()) fill();
+  if (M.discard || !M.fillAfter) return;
+  if (M.patch) { const said = M.segs.join(' ').trim(); if (said) patchRow(said, M.patch.expect); }
+  else if ($('#transcript').value.trim()) fill();
 }
 
 // Android Chrome ignores `continuous` and ends after ~1 s of silence; desktop ends after ~15 s.
@@ -383,7 +558,8 @@ function listen() {
   try { rec = new SR(); } catch { M.want = false; finish(); return; }
   M.rec = rec;
   M.from = M.segs.length;
-  rec.lang = speechLang();
+  rec.lang = M.local ? deviceLang(speechLang()) : speechLang();
+  if (M.local) rec.processLocally = true;
   rec.continuous = true;
   rec.interimResults = true;
   rec.onresult = (e) => {
@@ -403,6 +579,7 @@ function listen() {
     const fatal = { 'not-allowed': 'rec.mic_denied', 'service-not-allowed': 'rec.mic_denied', 'audio-capture': 'rec.mic_busy',
       'language-not-supported': 'rec.lang_unsupported' }[e.error];
     if (fatal) { M.want = false; toast(t(fatal)); }
+    if (M.local && e.error === 'language-not-supported') { delete ondevice[rec.lang]; store.set('ondevice', ondevice); } // pack removed
   };
   rec.onend = () => {
     M.rec = null;
@@ -424,17 +601,117 @@ function listen() {
   try { rec.start(); } catch { M.rec = null; M.want = false; finish(); }
 }
 
+// ---------- Server speech: record on the phone, write it down on the server ----------
+async function startRecorder(mode, patch) {
+  Object.assign(M, { want: true, server: true, mode, patch, base: $('#transcript').value.trim(), segs: [], from: 0,
+    t0: Date.now(), heard: Date.now(), voice: 0, fillAfter: true, discard: false });
+  setMic(true);
+  try {
+    if (!R.stream?.active) {
+      R.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      R.an = null;
+    }
+  } catch (e) {
+    M.want = false;
+    setMic(false);
+    toast(t(e.name === 'NotAllowedError' ? 'rec.mic_denied' : 'rec.mic_busy'));
+    return;
+  }
+  if (!M.want) { setMic(false); return; } // she let go before the mic opened
+  try {
+    if (R.ctx && !R.an) {
+      R.an = R.ctx.createAnalyser();
+      R.an.fftSize = 1024;
+      R.buf = new Float32Array(R.an.fftSize);
+      R.ctx.createMediaStreamSource(R.stream).connect(R.an);
+    }
+  } catch { R.an = null; }
+  // Without a running level meter we cannot tell silence from speech, so the empty-recording check is skipped
+  R.voiced = R.an && R.ctx.state === 'running' ? 0 : 99;
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported?.(m));
+  try {
+    R.rec = new MediaRecorder(R.stream, type ? { mimeType: type } : {});
+    R.chunks = [];
+    R.rec.ondataavailable = (e) => { if (e.data.size) R.chunks.push(e.data); };
+    R.rec.onstop = onRecorded;
+    R.rec.start();
+  } catch {
+    R.rec = null; M.want = false; setMic(false); toast(t('rec.mic_busy'));
+    return;
+  }
+  M.t0 = M.heard = Date.now();
+  clearInterval(M.tick);
+  M.tick = setInterval(onTick, 100);
+}
+
+async function onRecorded() {
+  const rec = R.rec;
+  R.rec = null;
+  clearInterval(M.tick);
+  const blob = new Blob(R.chunks, { type: rec?.mimeType || 'audio/webm' });
+  R.chunks = [];
+  const secs = (Date.now() - M.t0) / 1000;
+  if (M.discard) { setMic(false); return; }
+  if (secs < 0.5 || R.voiced < 3) { setMic(false); toast(t('rec.not_heard')); return; }
+  const job = { id: newId(), worker: S.worker.id, vt: S.vt, lang: pickedLang(), blob, secs, at: new Date().toISOString(), text: null };
+  const patch = M.patch;
+  M.busy = true;
+  setMic(false);
+  try {
+    const r = await transcribe(job);
+    if (!r.text) { toast(t('rec.not_heard')); return; }
+    if (!patch) M.stt = { secs, ms: r.ms, engine: r.engine };
+    addFinal(r.text);
+    if (patch) { const said = M.segs.join(' ').trim(); if (said) await patchRow(said, patch.expect); }
+    else if (M.fillAfter) await fill();
+  } catch (e) {
+    if (e.status === 401) return;
+    if (e.status >= 500) S.sttDown = Date.now(); // the browser's recogniser takes over for a while
+    if (patch) toast(t('rec.answer_failed'));
+    else if (isNetworkError(e) || e.status >= 500 || e.status === 429) {
+      try { await idb.put(job); toast(t(navigator.onLine ? 'rec.audio_kept' : 'rec.audio_offline')); } catch { toast(t('rec.lost')); }
+    } else toast(e.message);
+  } finally {
+    M.busy = false;
+    setMic(false);
+  }
+}
+
+async function transcribe(job) {
+  if (!navigator.onLine) throw new Error('offline');
+  const fd = new FormData();
+  fd.append('audio', job.blob, `visit.${job.blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
+  fd.append('lang', job.lang);
+  return api('/api/stt', { method: 'POST', body: fd });
+}
+
+function releaseMic() {
+  R.stream?.getTracks().forEach((tr) => tr.stop());
+  R.stream = null;
+  R.an = null;
+}
+
 function onTick() {
-  const s = Math.floor((Date.now() - M.t0) / 1000);
+  const ms = Date.now() - M.t0;
+  const s = Math.floor(ms / 1000);
   $('#mic-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (M.server && R.an && R.ctx.state === 'running') {
+    R.an.getFloatTimeDomainData(R.buf);
+    let sum = 0;
+    for (const x of R.buf) sum += x * x;
+    if (Math.sqrt(sum / R.buf.length) > VOICE_RMS) { M.voice = M.heard = Date.now(); R.voiced += 1; }
+  }
   $('#meter').classList.toggle('hearing', Date.now() - M.voice < 900);
+  if (M.server && ms > MAX_REC_MS) { toast(t('rec.too_long')); stopMic(); return; }
+  // A spoken answer ends when she stops talking, so she taps once, not twice
+  if (M.server && M.patch && R.voiced >= 3 && R.voiced < 99 && Date.now() - M.voice > 1400) { stopMic(); return; }
   if (M.mode === 'free' && Date.now() - M.heard > IDLE_MS) { toast(t('rec.idle_stop')); stopMic(); }
 }
 
 const micBtn = $('#mic');
 micBtn.addEventListener('contextmenu', (e) => e.preventDefault()); // long-press must not open a menu
 micBtn.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || M.busy) return;
   if (M.want) { M.tapToStop = true; return; }
   try { micBtn.setPointerCapture(e.pointerId); } catch { /* not all browsers */ }
   M.downAt = Date.now();
@@ -454,6 +731,7 @@ micBtn.addEventListener('click', (e) => { // keyboard (Enter/Space) only; pointe
   if (e.detail !== 0) return;
   if (M.want) stopMic(); else startMic('free');
 });
+$('#answer').addEventListener('click', () => (M.want ? stopMic() : startMic('free', { expect: S.ask })));
 
 $('#undo').addEventListener('click', () => {
   if (!M.segs.length) return;
@@ -464,22 +742,182 @@ $('#undo').addEventListener('click', () => {
 // Once she edits the text by hand, the spoken parts no longer line up with it, so Undo goes away
 $('#transcript').addEventListener('input', () => { M.segs = []; showUndo(); });
 
+// ---------- Voice reply ----------
+// iPhones play sound only after a tap, so the first tap anywhere plays silence and starts the level meter
+const player = new Audio();
+const voiceCache = new Map();
+let unlocked = false;
+function silentWav() {
+  const n = 1600;
+  const b = new DataView(new ArrayBuffer(44 + n));
+  const w = (o, str) => [...str].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); b.setUint32(16, 16, true);
+  b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 16000, true);
+  b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n, true);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function unlockAudio() {
+  if (!R.ctx) { try { R.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { /* no level meter */ } }
+  if (R.ctx?.state === 'suspended') R.ctx.resume().catch(() => {});
+  if (unlocked) return;
+  unlocked = true;
+  player.src = silentWav();
+  player.play().catch(() => { unlocked = false; });
+}
+document.addEventListener('pointerup', unlockAudio, true);
+document.addEventListener('keydown', unlockAudio, true);
+
+const voiceOn = () => store.get('voice', true) && !SAFE;
+$('#voice').addEventListener('change', (e) => { store.set('voice', e.target.checked); if (!e.target.checked) hush(); });
+function hush() { player.pause(); window.speechSynthesis?.cancel(); }
+
+async function say(text) {
+  if (!voiceOn()) return;
+  const lang = langOf(S.lang)[3];
+  if (S.caps.tts && navigator.onLine) {
+    try {
+      let url = voiceCache.get(`${lang}|${text}`);
+      if (!url) {
+        const res = await api('/api/tts', { method: 'POST', body: JSON.stringify({ text, lang }) });
+        url = URL.createObjectURL(await res.blob());
+        voiceCache.set(`${lang}|${text}`, url);
+      }
+      if (M.want) return; // she has started speaking; do not talk over her
+      player.src = url;
+      await player.play();
+      return;
+    } catch { /* fall back to the phone's own voice */ }
+  }
+  const vs = (window.speechSynthesis?.getVoices() || []).filter((x) => x.lang.replace('_', '-').startsWith(S.lang));
+  const v = (!navigator.onLine && vs.find((x) => x.localService)) || vs[0]; // online-only voices go silent with no signal
+  if (!v || M.want) return; // no voice for this language on the phone: the text on screen is enough
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = v;
+  u.lang = v.lang;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+// After filling, the app says who it heard, any danger sign, and asks for the first missing key value.
+const ASK = { anc: ['name', 'months_pregnant', 'bp_systolic', 'hb_g_dl', 'weight_kg'], child: ['name', 'age_months', 'weight_kg', 'muac_cm'] };
+const short = (s) => s.split(' (')[0];
+function readBack() {
+  const v = collect();
+  S.ask = ASK[S.vt].find((k) => v[k] == null) || null;
+  const f = S.ask && fieldsOf(S.vt).find((x) => x.key === S.ask);
+  const label = S.ask === 'bp_systolic' ? 'BP' : f && short(fieldLabel(S.vt, f));
+  const high = (S.review.flags || []).filter((x) => x.level === 'high').map((x) => short(flagTitle(x)));
+  const text = [v.name, ...high].filter(Boolean).map((x) => `${x}.`)
+    .concat(S.ask ? t('rb.ask', { field: label }) : t('rb.done')).join(' ');
+  $('#rb-text').textContent = text;
+  $('#voice').checked = voiceOn();
+  $('#readback').hidden = false;
+  say(text);
+}
+
+// ---------- Fill: rules at once, then an AI check that never touches what she edited ----------
+const SAVE_WORD = /^(save|सेव|सेव्ह|সেভ|સેવ|ਸੇਵ|சேவ்|சேமி|సేవ్|ಸೇವ್|ಉಳಿಸಿ|സേവ്)$/i;
+const isSave = (s) => {
+  const w = s.toLowerCase().replace(/[.!?,।]/g, ' ').split(/\s+/).filter(Boolean);
+  return w.length > 0 && w.length <= 3 && w.some((x) => SAVE_WORD.test(x));
+};
+const norm = (v) => (v == null || v === '' || v === false || (Array.isArray(v) && !v.length) ? null
+  : Array.isArray(v) ? [...v].sort().join() : String(v).trim().toLowerCase());
+
 $('#fill').addEventListener('click', () => (M.want ? stopMic() : fill()));
+let fillSeq = 0;
 async function fill() {
   const transcript = $('#transcript').value.trim();
   if (!transcript) { toast(t('rec.need_text')); return; }
+  const seq = ++fillSeq;
+  S.checkCtl?.abort();
   const btn = $('#fill');
   btn.disabled = true;
+  const t0 = performance.now();
   try {
-    S.review = await api('/api/extract', { method: 'POST', body: JSON.stringify({ visit_type: S.vt, transcript }) });
+    S.review = await quickExtract(transcript);
+    S.review.fillMs = Math.round(performance.now() - t0);
   } catch (e) {
     if (!isNetworkError(e) && e.status < 500) { toast(e.message); return; }
-    S.review = { fields: {}, flags: [], missing: [], problems: [], unplaced: [], engine: 'manual' };
+    S.review = { fields: {}, flags: [], missing: [], problems: [], unplaced: [], learned: [], engine: 'manual' };
     toast(t('rec.offline_manual'));
   } finally { btn.disabled = false; }
+  S.review.stt = M.stt;
+  M.stt = null;
+  S.edited = new Set();
+  S.heard = { ...S.review.fields };
   renderReview();
   setStep('check');
   $('#review').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  readBack();
+  if (S.caps.llm && !SAFE && S.review.engine === 'rules' && !S.review.local) checkWithAi(seq, transcript);
+}
+
+async function checkWithAi(seq, transcript) {
+  const ctl = new AbortController();
+  S.checkCtl = ctl;
+  const timer = setTimeout(() => ctl.abort(), 6000); // if the AI is slow, the rules' answer stands
+  S.review.checking = true;
+  renderEngine();
+  const t0 = performance.now();
+  let r = null;
+  try { r = await api('/api/extract', { method: 'POST', body: JSON.stringify({ visit_type: S.vt, transcript }), signal: ctl.signal }); }
+  catch { /* slow, offline or AI error: the rules' answer stands */ }
+  finally { clearTimeout(timer); }
+  if (seq !== fillSeq || S.view !== 'record' || !S.review) return;
+  S.review.checking = false;
+  if (r?.engine === 'llm') {
+    const changed = merge(r.fields, (k) => !S.edited.has(k));
+    changed.forEach((k) => { S.heard[k] = r.fields[k]; });
+    Object.assign(S.review, { engine: 'llm', model: r.model, checkMs: Math.round(performance.now() - t0), changed: changed.length,
+      learned: r.learned?.length ? r.learned : S.review.learned });
+    if (changed.length) { try { await refreshFlags(); } catch { /* offline: flags refresh on save */ } if (!M.want) readBack(); }
+  }
+  renderEngine();
+}
+
+// Write values into the form; returns the keys that changed, each one flashes once
+function merge(fields, ok) {
+  const now = collect();
+  const changed = [];
+  for (const f of fieldsOf(S.vt)) {
+    if (!ok(f.key) || norm(fields[f.key]) === norm(now[f.key])) continue;
+    setValue(f, fields[f.key]);
+    changed.push(f.key);
+  }
+  return changed;
+}
+
+function setValue(f, v) {
+  const wrap = document.querySelector(`#form [data-key="${f.key}"]`);
+  if (!wrap) return;
+  if (f.type === 'multi') wrap.querySelectorAll('input').forEach((n) => { n.checked = (v || []).includes(n.value); });
+  else {
+    const n = wrap.querySelector(`[name="${f.key}"]`);
+    if (f.type === 'bool') n.checked = !!v; else n.value = v ?? '';
+  }
+  wrap.classList.toggle('filled', norm(v) != null);
+  wrap.classList.remove('pulse');
+  void wrap.offsetWidth; // restart the flash
+  wrap.classList.add('pulse');
+}
+
+// Her spoken answer to the question: fills only what it names; a bare number goes to the field that was asked for
+async function patchRow(said, expect) {
+  if (isSave(said)) { $('#save').click(); return; }
+  let r;
+  try {
+    r = await quickExtract(said, expect);
+    if (!Object.keys(r.fields).length && S.caps.llm && !SAFE && !r.local) {
+      r = await api('/api/extract', { method: 'POST', body: JSON.stringify({ visit_type: S.vt, transcript: said, expect }) });
+    }
+  } catch (e) { toast(isNetworkError(e) ? t('rec.answer_failed') : e.message); return; }
+  const got = Object.keys(r.fields);
+  if (!got.length) { toast(t('rb.not_understood')); return; }
+  merge(r.fields, (k) => got.includes(k));
+  got.forEach((k) => { S.edited.add(k); S.heard[k] = r.fields[k]; });
+  try { await refreshFlags(); } catch { /* offline: flags refresh on save */ }
+  readBack();
 }
 
 function renderFlags(r) {
@@ -494,12 +932,25 @@ function renderFlags(r) {
   p.textContent = (r.problems || []).join('; ');
 }
 
+// The receipt: how long each step took, so a slow step is visible instead of a mystery
+function renderEngine() {
+  const r = S.review;
+  const bits = [];
+  if (r.stt) bits.push(t('rcpt.heard', { s: r.stt.secs.toFixed(1), ms: r.stt.ms, engine: r.stt.engine === 'sarvam' ? 'Sarvam' : 'ElevenLabs' }));
+  if (r.fillMs != null) bits.push(t(r.local ? 'rcpt.on_phone' : 'rcpt.filled', { ms: r.fillMs }));
+  if (r.checking) bits.push(t('rcpt.checking'));
+  else if (r.checkMs != null) bits.push(t('rcpt.checked', { s: (r.checkMs / 1000).toFixed(1), n: r.changed }));
+  $('#engine').replaceChildren(el('b', {}, t(`rev.engine_${r.engine}`)), ' ', t('rev.check_all'),
+    bits.length ? el('span', { class: 'receipt' }, bits.join('. ').replace(/([^.…])$/, '$1.')) : null);
+  $('#learned').replaceChildren(...(r.learned || []).map((l) => el('span', { class: 'chip learned' }, t('rev.learned', l))));
+}
+
 // values: re-render keeps what the worker already typed (used when the language changes mid-review)
 function renderReview(values) {
   const r = S.review;
   const fields = values || r.fields;
   $('#review').hidden = false;
-  $('#engine').replaceChildren(el('b', {}, t(`rev.engine_${r.engine}`)), ' ', t('rev.check_all'));
+  renderEngine();
   const un = $('#unplaced');
   un.hidden = !r.unplaced?.length;
   un.textContent = t('rev.unplaced', { nums: (r.unplaced || []).join(', ') });
@@ -553,42 +1004,119 @@ function collect() {
   return out;
 }
 
+async function refreshFlags() {
+  const fields = collect();
+  const r = await orLocal((signal) => api('/api/check', { method: 'POST', body: JSON.stringify({ visit_type: S.vt, fields }), signal }),
+    () => Rules.review(S.vt, fields));
+  Object.assign(S.review, { flags: r.flags, missing: r.missing, problems: r.problems });
+  renderFlags(S.review);
+}
+
 let recheckTimer;
 function recheck(e) {
-  e?.target?.closest('.field')?.classList.toggle('filled', e.target.type === 'checkbox' ? e.target.checked : e.target.value !== '');
+  const n = e?.target;
+  if (n) {
+    n.closest('.field')?.classList.toggle('filled', n.type === 'checkbox' ? n.checked : n.value !== '');
+    S.edited.add(n.name);
+  }
   clearTimeout(recheckTimer);
-  recheckTimer = setTimeout(async () => {
-    try {
-      const r = await api('/api/check', { method: 'POST', body: JSON.stringify({ visit_type: S.vt, fields: collect() }) });
-      S.review = { ...S.review, flags: r.flags, missing: r.missing, problems: r.problems };
-      renderFlags(S.review);
-    } catch { /* offline: flags refresh on save */ }
-  }, 350);
+  recheckTimer = setTimeout(() => refreshFlags().catch(() => { /* offline: flags refresh on save */ }), 350);
 }
 
 $('#save').addEventListener('click', async () => {
+  if (M.want) stopMic({ discard: true });
+  hush();
   const fields = collect();
   const missing = fieldsOf(S.vt).filter((f) => f.required && !(f.key in fields));
   if (missing.length) { toast(t('rev.required_missing', { fields: missing.map((f) => fieldLabel(S.vt, f)).join(', ') })); return; }
+  S.checkCtl?.abort();
   setStep('save');
   const visit = {
-    id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    visit_type: S.vt, transcript: $('#transcript').value.trim(), fields,
-    engine: S.review?.engine || 'manual', recorded_at: new Date().toISOString(),
+    id: newId(), visit_type: S.vt, transcript: $('#transcript').value.trim().slice(0, 2000), fields,
+    engine: S.review?.engine || 'manual', recorded_at: new Date().toISOString(), heard: S.heard,
   };
   const btn = $('#save');
   btn.disabled = true;
+  learnHere(S.heard, fields); // her correction applies to the next recording even before this visit syncs
+  let msg;
   try {
-    const saved = await api('/api/visits', { method: 'POST', body: JSON.stringify(visit) });
+    // a timed-out save may still have landed: the retry sends the same id, which the server stores once
+    const saved = await api('/api/visits', { method: 'POST', body: JSON.stringify(visit), signal: AbortSignal.timeout?.(8000) });
     const high = saved.flags.filter((f) => f.level === 'high').length;
-    toast(high ? t('rev.saved_high', { n: high }) : t('rev.saved'));
+    msg = high ? t('rev.saved_high', { n: high }) : t('rev.saved');
   } catch (e) {
     if (!isNetworkError(e) && e.status < 500) { toast(e.message); setStep('check'); return; }
     enqueue(visit); // offline or server error: keep it on the phone and retry later
-    toast(t('rev.saved_offline'));
+    const high = localFlags(visit).filter((f) => f.level === 'high').length;
+    msg = high ? t('rev.saved_offline_high', { n: high }) : t('rev.saved_offline');
   } finally { btn.disabled = false; }
-  goHome();
+  if (S.audioId) { idb.del(S.audioId).catch(() => {}); S.audioId = null; } // the visit now holds what the recording said
+  toast(msg);
+  await goHome();
+  say(msg);
 });
+
+// ---------- Recordings kept on the phone ----------
+// Made with no signal, or when every speech service failed. Written down when the phone is back online;
+// she still checks and saves each one herself.
+const idb = (() => {
+  let conn;
+  const open = () => conn || (conn = new Promise((ok, no) => {
+    const r = indexedDB.open('boloregister', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('audio', { keyPath: 'id' });
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => { conn = null; no(r.error); };
+  }));
+  const run = async (mode, fn) => {
+    const db = await open();
+    return new Promise((ok, no) => {
+      const tx = db.transaction('audio', mode);
+      const req = fn(tx.objectStore('audio'));
+      tx.oncomplete = () => ok(req.result);
+      tx.onerror = () => no(tx.error);
+    });
+  };
+  return { all: () => run('readonly', (st) => st.getAll()), put: (v) => run('readwrite', (st) => st.put(v)),
+    del: (id) => run('readwrite', (st) => st.delete(id)) };
+})();
+const myRecordings = async () => (await idb.all()).filter((j) => j.worker === S.worker?.id);
+
+let draining = false;
+async function drainAudio() {
+  if (draining || !navigator.onLine || !S.token || !S.caps.stt) return;
+  draining = true;
+  try {
+    for (const j of (await myRecordings()).filter((x) => x.text == null)) {
+      try { const r = await transcribe(j); await idb.put({ ...j, text: r.text }); } catch (e) { if (isNetworkError(e) || e.status >= 500) break; }
+    }
+  } catch { /* no IndexedDB */ } finally { draining = false; }
+  if (S.view === 'home') renderWaiting();
+}
+
+async function renderWaiting() {
+  let jobs = [];
+  try { jobs = await myRecordings(); } catch { /* no IndexedDB */ }
+  if (S.view !== 'home') return;
+  const box = $('#waiting');
+  box.hidden = !jobs.length;
+  const when = (iso) => new Date(iso).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const row = (j) => el('li', {}, el('button', { type: 'button', class: 'wait-row', onclick: () => openRecording(j) },
+    el('div', { class: 'row-top' }, el('b', {}, `${when(j.at)}, ${Math.round(j.secs)} s`),
+      el('span', { class: `pill ${j.text == null ? 'pending' : 'low'}` }, t(j.text == null ? 'home.wait_net' : 'home.wait_ready'))),
+    j.text ? el('span', { class: 'wait-text' }, j.text) : null));
+  box.replaceChildren(...(jobs.length ? [el('h2', {}, t('home.waiting')), el('ul', { class: 'ledger' }, jobs.map(row))] : []));
+}
+
+async function openRecording(j) {
+  if (j.text == null) {
+    try { const r = await transcribe(j); j = { ...j, text: r.text }; await idb.put(j); } catch { toast(t('home.wait_net')); return; }
+  }
+  if (!j.text) { await idb.del(j.id).catch(() => {}); toast(t('rec.not_heard')); renderWaiting(); return; }
+  openRecord(j.vt);
+  S.audioId = j.id;
+  $('#transcript').value = j.text;
+  fill();
+}
 
 // ---------- Register ----------
 async function openRegister(vt) {
@@ -599,8 +1127,19 @@ async function openRegister(vt) {
   }, t(`vt.${k}`))));
   $('#reg-title').textContent = t('reg.title', { vt: t(`vt.${vt}`) });
   $('#print-head').textContent = `${S.worker.name} (${S.worker.id}), ${S.worker.village}, ${new Date().toLocaleDateString(locale())}`;
-  let rows = [];
-  try { rows = (await api(`/api/visits?visit_type=${vt}&limit=500`)).reverse(); } catch { toast(t('reg.need_net')); }
+  let rows;
+  const me = S.worker.id;
+  try {
+    rows = (await api(`/api/visits?visit_type=${vt}&limit=500`)).reverse();
+    if (S.worker?.id !== me) return; // someone else logged in while this loaded
+    store.set(`reg.${vt}`, rows);
+  }
+  catch { // never opened online: the home screen's copy of recent visits is better than nothing
+    rows = store.get(`reg.${vt}`, null) || store.get('recent', []).filter((v) => v.visit_type === vt).reverse();
+    toast(t(rows.length ? 'reg.offline_copy' : 'reg.need_net'));
+  }
+  rows = rows.concat(myQueue().filter((v) => v.visit_type === vt && !rows.some((r) => r.id === v.id))
+    .map((v) => ({ ...v, flags: localFlags(v), pending: true })));
   if (S.view !== 'register' || S.regVt !== vt) return;
   const fields = fieldsOf(vt);
   $('#reg-empty').hidden = rows.length > 0;
@@ -612,7 +1151,8 @@ async function openRegister(vt) {
       return el('tr', { class: level ? `risk-${level}` : '' }, el('td', { class: 'num' }, i + 1),
         el('td', {}, new Date(v.recorded_at).toLocaleDateString(locale())),
         fields.map((f) => el('td', {}, fmt(f, v.fields[f.key]))),
-        el('td', {}, v.flags.map((f) => el('span', { class: `pill ${f.level}` }, flagTitle(f)))));
+        el('td', {}, v.pending ? el('span', { class: 'pill pending' }, t('home.pending')) : null,
+          v.flags.map((f) => el('span', { class: `pill ${f.level}` }, flagTitle(f)))));
     })));
 }
 $('#print').addEventListener('click', () => window.print());

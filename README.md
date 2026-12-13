@@ -10,7 +10,7 @@ Say the home visit once, in your own language. The register row fills itself, an
 [![No API key needed](https://img.shields.io/badge/API%20key-not%20needed-0e7a4b)](#run-it-one-command-no-keys)
 [![docker compose up](https://img.shields.io/badge/docker%20compose-up-a1125a?logo=docker&logoColor=white)](#run-it-one-command-no-keys)
 [![10 languages](https://img.shields.io/badge/languages-10-a1125a)](#languages)
-[![167 tests passing](https://img.shields.io/badge/tests-167%20passing-0e7a4b)](#develop-and-verify)
+[![202 tests passing](https://img.shields.io/badge/tests-202%20passing-0e7a4b)](#develop-and-verify)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-172036?logo=python&logoColor=white)](requirements.txt)
 [![FastAPI](https://img.shields.io/badge/FastAPI-SQLite-172036?logo=fastapi&logoColor=white)](app/main.py)
 
@@ -72,19 +72,24 @@ The mic needs `https://` or `localhost`. On a phone, use the deployed link or an
 
 ```mermaid
 flowchart LR
-    A["Worker speaks<br/>10 languages"] --> B["Transcript<br/>she can edit"]
-    B --> C{"Extractor"}
-    C -->|"default"| D["Rule parser<br/>no key"]
-    C -->|"optional key"| E["Claude<br/>Haiku, Opus if unsure"]
+    A["Worker speaks<br/>10 languages"] --> S["Speech to text<br/>Sarvam, ElevenLabs,<br/>or the browser"]
+    S --> B["Transcript<br/>she can edit"]
+    B --> D["Rule parser<br/>fills the row at once"]
     D --> F["Register row<br/>+ risk flags"]
-    E --> F
+    B -.->|"optional key"| E["Claude Haiku<br/>checks the row"]
+    E -.-> F
+    F --> R["App reads it back<br/>and asks for what is missing"]
+    R -->|"she answers by voice"| F
     F --> G["She checks, saves<br/>works offline"]
     G --> H[("Register<br/>print, CSV")]
 ```
 
 - **Phone app:** one HTML page, plain JavaScript, a service worker for offline use. No build step.
 - **Server:** FastAPI and SQLite in one Docker container. PINs hashed with PBKDF2, and each worker sees only their own visits.
-- **Extraction:** the keyless rule parser works out of the box. With `ANTHROPIC_API_KEY` set, Claude Haiku 5.5 fills the row through a tool call. If it disagrees with the rule parser, marks something unclear, or gives a value out of range, Claude Opus 5.5 fills the row again. The rule parser takes over on any error.
+- **Speech:** with `SARVAM_API_KEY` set, the phone records the visit and the server writes it down with Sarvam saaras:v4 in code-mix mode, so English words like BP and Hb stay in Latin letters. ElevenLabs Scribe takes over if Sarvam fails. Without a key, the browser's own speech recognition is used.
+- **Extraction:** the keyless rule parser fills the row at once. With `ANTHROPIC_API_KEY` set, Claude Haiku 5.5 then checks the row through a tool call, in the background, with a 6-second limit. Values it changes flash once. It never overwrites a field she edited. The rule parser's row stands on any error.
+- **Read-back:** the app says the name and any serious risk sign, then asks for the first missing key value ("Tell me the haemoglobin"). She taps **Answer** and says "saade chhe": a bare number goes to the field the app asked for. "Save" saves the visit. Voice comes from Sarvam Bulbul, or the phone's own voice, or text only.
+- **Learns her names:** when she corrects a name that speech got wrong, the server remembers it for her. The next time speech hears the same name, it fills her spelling and shows "From your earlier correction". Exact matches only, so Sunita never becomes Sunaina. Her names are also sent to Sarvam as key terms.
 - **Checks:** the server validates every value again and works out the risk flags. Flags are prompts for the worker, not diagnoses.
 
 Design, data model and scaling: [architecture.md](architecture.md).
@@ -103,6 +108,19 @@ Health workers talk while they measure, pause, correct themselves, and lose netw
 | A sentence nothing can make sense of | The form opens empty for her to fill. The server never fails on garbled speech; a fuzz test sends it 1,500 random sentences per register. |
 | No sound for 30 seconds in hands-free mode | Stops listening and says why. |
 | Mic blocked or busy | Says exactly that. Typing always works. |
+| No internet at all | The parser and risk rules also run on the phone ([static/rules.js](static/rules.js), checked against the server's by [tests/test_rules_js.py](tests/test_rules_js.py)). The row fills, danger signs show, the phone's own voice reads it back, and her name corrections apply. Speech uses Chrome's on-device recogniser where its language pack is installed (desktop Chrome, Hindi and English); otherwise the recording waits on the phone, or she types. Saved visits wait on the phone, still appear in her register, and are sent when the signal returns. |
+| No signal while recording (server speech) | The recording is kept on the phone. When the signal returns, it is written down and waits on the home screen for her to check. Nothing is saved without her. |
+| The speech service fails | Sarvam, then ElevenLabs, then the browser's recogniser for 2 minutes, then typing. The recording is kept. |
+| She says nothing | "Did not hear you". An empty recording is never sent. |
+| Recording runs past 28 seconds | Stops, keeps what she said, and she can add more. |
+
+## Fill a visit on a phone call
+
+For a keypad phone, or no data pack: she taps **Fill by phone call**, and a Hindi voice agent ([Bolna](https://bolna.ai)) rings her back. It asks "new entry or change an old one?", takes the visit in conversation, accepts corrections at any point ("BP 150 nahi 100 hai"), reads the whole row back and saves only after her own yes.
+
+The voice model only talks. Every value goes through our server ([app/calls.py](app/calls.py)): the same rule parser, range checks ("weight 48 kg for a child? It must be 1 to 30 kg"), and her name dictionary. The server refuses to save without a full read-back followed by her yes, and refusals such as "सेव मत करो" never count as yes. We added that lock after a speech-to-speech model invented a whole visit in testing; the live agent is speech to text (Sarvam saaras:v4), GPT-5.6 and an ElevenLabs voice. First word in about 0.5 to 1 s; about ₹8 a minute on the trial plan.
+
+To turn it on, set the `BOLNA_*` settings below and run `PUBLIC_URL=https://<your-app> .venv/bin/python scripts/bolna_agent.py` once. The trial plan calls only phone numbers verified in the Bolna dashboard.
 
 ## Risk flags
 
@@ -162,14 +180,19 @@ All optional. The app starts with no `.env` file. To change a setting, copy `.en
 
 | Variable | Default | Effect |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | empty | Claude fills the row: `claude-haiku-5-5`, then `claude-opus-5-5` when unsure. Empty means the keyless rule parser. |
+| `ANTHROPIC_API_KEY` | empty | Claude Haiku 5.5 checks each row the rule parser filled. Empty means the keyless rule parser only. |
+| `LLM_ESCALATE` | empty | `1` sends unsure rows on to Claude Opus 5.5 (see the benchmark below; off by default because it changed no answer) |
+| `SARVAM_API_KEY` | empty | Server speech to text (saaras:v4) and voice read-back (bulbul). Empty means the browser's speech recognition. |
+| `ELEVENLABS_API_KEY` | empty | Backup speech to text (Scribe v2) when Sarvam fails |
+| `BOLNA_API_KEY`, `BOLNA_AGENT_ID`, `BOLNA_TOOL_SECRET` | empty | All three turn on the phone callback. The agent id comes from `scripts/bolna_agent.py`. |
+| `CALLS_PER_HOUR` | `30` | Calls placed per hour across all workers, on top of one call a minute per worker |
 | `PORT` | `8000` | Host port for `docker compose` |
 | `WORKERS` | `4` | uvicorn worker processes (`render.yaml` sets 1) |
 | `SEED_DEMO` | `1` | Creates the 200 demo workers on first start |
 
 ## Model routing and benchmark
 
-With `ANTHROPIC_API_KEY` set, extraction runs as a tool call: `fill_register_row`, with a strict JSON schema built from the register's fields. The rule parser runs first, because it is free. Claude Haiku 5.5 then fills the row. Claude Opus 5.5 fills it again only when Haiku:
+With `ANTHROPIC_API_KEY` set, extraction runs as a tool call: `fill_register_row`, with a strict JSON schema built from the register's fields. The rule parser runs first, because it is free. Claude Haiku 5.5 then fills the row. With `LLM_ESCALATE=1`, Claude Opus 5.5 fills it again only when Haiku:
 
 - disagrees with the rule parser on a field the parser found;
 - marks part of the note as unclear;
@@ -196,7 +219,7 @@ Limits: the notes were typed for this benchmark, not recorded in the field. Late
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/uvicorn app.main:app --reload                        # http://localhost:8000
-.venv/bin/pytest -q                                            # 178 tests: parser, risk rules, API, routing, 10 languages, garbled speech
+.venv/bin/pytest -q                                            # 202 tests: parser, risk rules, API, routing, speech, phone call tools, 10 languages, garbled speech, Python vs JS parser on 3,851 cases (needs node)
 TEST_LANGS=ta,te .venv/bin/pytest -q tests/test_languages.py   # one or more languages only
 .venv/bin/python scripts/eval_parser.py -v                     # parser accuracy on 25 research visit notes
 .venv/bin/python scripts/bench_models.py -v                    # rules vs Haiku, Sonnet, Opus and the router on 32 Hinglish notes
@@ -218,12 +241,15 @@ app/                FastAPI server
   parser.py         keyless rule parser
   lexicon/          word lists for 9 Indian languages
   llm.py            optional Claude extractor with model routing
+  speech.py         optional server speech: Sarvam, ElevenLabs, voice read-back
+  calls.py          optional phone callback: places the call, runs the voice agent's tools, saves on her yes
   risk.py           risk rules; who_wfa.py has the WHO weight-for-age tables
-  db.py             SQLite, PIN hashing, demo workers
-static/             phone app: index.html, app.js, styles.css, sw.js, i18n/
+  db.py             SQLite, PIN hashing, demo workers, per-worker name corrections
+static/             phone app: index.html, app.js, rules.js (offline copy of the parser), styles.css, sw.js, i18n/
 tests/              pytest, including tests/lang_cases/ for every language
-scripts/            loadtest.py, eval_parser.py, bench_models.py
-research/           evidence, domain rules, speech technology notes
+scripts/            loadtest.py, eval_parser.py, bench_models.py, bolna_agent.py (creates the voice agent)
+research/           evidence, domain rules, speech technology, worker pain, market notes
+finale/             Round 3 pitch deck
 docs/               README images
 ```
 

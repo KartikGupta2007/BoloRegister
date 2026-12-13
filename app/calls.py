@@ -1,0 +1,373 @@
+"""Phone callback. She taps "Call me"; a Bolna voice agent rings her phone and fills the visit by talking.
+
+The agent's LLM only talks. This module keeps the row, runs the same parser and risk rules as the app, writes every
+sentence that reads values back, and saves only after she says yes. So a number is never guessed or reworded by an LLM.
+"""
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import threading
+import time
+import uuid
+from datetime import date, datetime, timezone
+
+import httpx
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, Field
+
+from . import db, parser
+from .risk import clean_fields, missing_required, risk_flags
+from .schemas import DANGER_SIGNS_ANC, VISIT_TYPES, numeric_field
+
+log = logging.getLogger("boloregister")
+router = APIRouter()
+BOLNA = "https://api.bolna.ai"
+ASK = {"anc": ["name", "months_pregnant", "bp_systolic", "hb_g_dl", "weight_kg"],
+       "child": ["name", "age_months", "weight_kg", "muac_cm"]}
+CALL_TTL = 30 * 60
+CALLS: dict[str, dict] = {}  # shortcut: call state lives in this process (Render runs one); move to the DB for several
+_last: dict[str, float] = {}
+_rung: list[float] = []
+CALLS_PER_HOUR = int(os.getenv("CALLS_PER_HOUR", "30"))  # shortcut: one process; move to the DB with several
+SAVING = threading.Lock()
+SKIP = re.compile(r"पता नहीं|नहीं पता|नहीं मालूम|मालूम नहीं|छोड़|skip|pata nahi|nahi pata|nahin pata|maloom nahi|chhod", re.I)
+NAME_CUE = re.compile(r"नाम|naam|name", re.I)
+WORD = r"(?<![\w\u0900-\u097F])(?:{})(?![\w\u0900-\u097F])"  # whole words: "roko" holds "ok", "हाथ" holds "हा"
+YES = re.compile(WORD.format("हाँ|हां|हा|जी|सही|ठीक|बिल्कुल|सेव|haan|han|ha|ji|sahi|theek|thik|yes|ok|okay|save"), re.I)
+NOT = re.compile(WORD.format("नहीं|नही|मत|गलत|रुको|रुकिए|nahi|nahin|nhi|nai|no|not|mat|galat|ruko|roko|wait"), re.I)
+NEW_ENTRY = re.compile(r"नई|नया|नहीं एंट्री|एंथी|nayi|nai entry|new", re.I)  # phone audio mangles "नई एंट्री"
+OLD_ENTRY = re.compile(r"पुरानी|purani|old entry|update", re.I)  # not "बदल": a child may be called Badal
+ENTRY = re.compile(r"एंट्री|इंट्री|एंथी|विज़िट|विजिट|entry|entri|visit", re.I)
+NOT_A_NAME = re.compile(r"^(?:हाँ|हां|जी|नमस्ते|हेलो|hello|hi|haan|ha|ji|ok|okay|ठीक|दीदी|didi)(?:\s|$)|visit|विज़िट|विजिट|likhw|लिखवा|entry|एंट्री", re.I)
+START = {"anc": "बताइए, किसकी विज़िट है: नाम, महीना, बीपी, हीमोग्लोबिन, जो भी देखा।",
+         "child": "बताइए, बच्चे का नाम, उम्र और वजन।"}
+UNITS = {"years": "साल", "months": "महीने", "kg": "किलो", "cm": "सेंटीमीटर"}
+MONTHS = "जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर".split()
+
+
+def enabled() -> bool:
+    return all(os.getenv(k) for k in ("BOLNA_API_KEY", "BOLNA_AGENT_ID", "BOLNA_TOOL_SECRET"))
+
+
+def norm_phone(raw: str) -> str | None:
+    m = re.fullmatch(r"(?:\+?91|0)?([6-9]\d{9})", re.sub(r"[\s\-()]", "", raw))
+    return f"+91{m.group(1)}" if m else None
+
+
+async def _bolna(path: str, body: dict) -> httpx.Response:
+    async with httpx.AsyncClient(timeout=15) as c:
+        return await c.post(f"{BOLNA}{path}", json=body, headers={"Authorization": f"Bearer {os.environ['BOLNA_API_KEY']}"})
+
+
+async def start_call(worker: dict, phone: str) -> dict:
+    to = norm_phone(phone)
+    if not to:
+        raise HTTPException(422, "Give a 10-digit Indian mobile number")
+    now = time.time()
+    if now - _last.get(worker["id"], 0) < 60:  # each call costs money; one a minute is plenty for one worker
+        raise HTTPException(429, "One call a minute. Wait and try again.")
+    _last[worker["id"]] = now  # before the await: five parallel taps must not ring five times
+    _rung[:] = [t for t in _rung if now - t < 3600]
+    if len(_rung) >= CALLS_PER_HOUR:  # demo logins are free, so a per-worker limit alone can't cap the bill
+        raise HTTPException(429, "Too many calls right now. Try again later.")
+    _rung.append(now)
+    for k in [k for k, c in CALLS.items() if now - c["at"] > CALL_TTL]:
+        CALLS.pop(k)
+    call_id = secrets.token_hex(3)  # short, so the agent copies it back exactly; the tool secret is the real lock
+    vt = "child" if worker["role"] == "aww" else "anc"
+    CALLS[call_id] = {"worker": worker, "vt": vt, "fields": {}, "heard": {}, "ask": None, "skip": set(), "edit": None,
+                      "said": [], "at": now}
+    try:
+        r = await _bolna("/call", {"agent_id": os.environ["BOLNA_AGENT_ID"], "recipient_phone_number": to,
+                                   "user_data": {"call_id": call_id, "worker_name": worker["name"],
+                                                 "register": VISIT_TYPES[vt]["label_hi"]}})
+    except httpx.HTTPError as e:
+        CALLS.pop(call_id, None)
+        log.warning("bolna call failed: %s", type(e).__name__)
+        raise HTTPException(502, "Calling service unavailable")
+    if r.status_code >= 400:
+        CALLS.pop(call_id, None)
+        try:
+            msg = str(r.json().get("message", ""))
+        except ValueError:
+            msg = ""
+        log.warning("bolna refused the call: %s %s", r.status_code, msg[:200])
+        if "verified" in msg.lower():
+            raise HTTPException(403, "This number is not verified on the calling trial account")
+        raise HTTPException(502, "Calling service refused the call")
+    return {"execution_id": r.json().get("execution_id"), "to": to}
+
+
+# ---------- Tools the voice agent calls during the conversation ----------
+def tool_auth(x_api_secret: str = Header(default="")):
+    secret = os.getenv("BOLNA_TOOL_SECRET", "")
+    if not secret or not hmac.compare_digest(x_api_secret.encode(), secret.encode()):
+        raise HTTPException(401, "Bad tool secret")
+
+
+SORRY = {"say": "माफ़ कीजिए, यह कॉल पुरानी हो गई। ऐप से दोबारा कॉल मँगवाइए।", "complete": False}
+
+
+def _call(call_id: str) -> dict | None:
+    c = CALLS.get(call_id.strip().lower())
+    return c if c and time.time() - c["at"] < CALL_TTL else None
+
+
+def _num(v) -> str:
+    if isinstance(v, float) and v != int(v):
+        whole = int(v)
+        if v - whole == 0.5:  # spoken the way she says it: साढ़े छह, not छह दशमलव पाँच
+            return {1: "डेढ़", 2: "ढाई"}.get(whole, f"साढ़े {whole}")
+        return str(v)
+    return str(int(v)) if isinstance(v, float) else str(v)
+
+
+def _label(spec: dict) -> str:
+    return re.sub(r"\s*\(.*?\)", "", spec["hi"]).strip()  # "हीमोग्लोबिन (Hb)" -> "हीमोग्लोबिन"
+
+
+def _spec(vt: str, key: str) -> dict:
+    return next(f for f in VISIT_TYPES[vt]["fields"] if f["key"] == key)
+
+
+def readback(vt: str, f: dict) -> str:
+    parts = []
+    for spec in VISIT_TYPES[vt]["fields"]:
+        k, v = spec["key"], f.get(spec["key"])
+        if v is None or v is False or v in ("", []) or (k == "bp_diastolic" and f.get("bp_systolic")):
+            continue
+        if k == "bp_diastolic":
+            parts.append(f"बीपी नीचे का {_num(v)}")
+        elif k == "bp_systolic":
+            parts.append(f"बीपी {_num(v)} बटा {_num(f['bp_diastolic'])}" if f.get("bp_diastolic") else f"बीपी ऊपर का {_num(v)}")
+        elif spec["type"] == "multi":
+            parts.append(f"{_label(spec)}: " + ", ".join(DANGER_SIGNS_ANC[x]["hi"] for x in v))
+        elif spec["type"] == "bool":
+            parts.append(_label(spec))
+        elif spec["type"] == "date" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(v)):
+            d = date.fromisoformat(v)
+            parts.append(f"{_label(spec)} {d.day} {MONTHS[d.month - 1]}")
+        elif spec.get("unit") == "months" and v >= 24 and v % 12 == 0:  # she said "5 साल"; don't read back 60 months
+            parts.append(f"{_label(spec)} {int(v) // 12} साल")
+        else:
+            parts.append(f"{_label(spec)} {_num(v)} {UNITS.get(spec.get('unit'), '')}".strip())
+    return ", ".join(parts)
+
+
+def _spoken_flag(text: str) -> str:
+    return re.sub(r"\s*\(.*?\)", "", text).replace(" — ", ", ")  # "(≥140/90)" and dashes read badly aloud
+
+
+def _next(c: dict) -> dict:
+    vt = c["vt"]
+    fields, _ = clean_fields(vt, c["fields"])
+    c["fields"] = fields
+    want = [] if c["edit"] else ASK[vt]  # changing an old entry: don't quiz her on fields it never had
+    todo = [k for k in want + missing_required(vt, fields) if k not in fields and k not in c["skip"]]
+    c["ask"] = todo[0] if todo else None
+    c["confirming"] = c["ask"] is None  # she has just heard the whole entry read back
+    if c["ask"] == "bp_systolic":
+        say = "बीपी बताइए, जैसे एक सौ बीस बटा अस्सी।"
+    elif c["ask"]:
+        say = f"{_label(_spec(vt, c['ask']))} बताइए।"
+    else:
+        say = f"मैंने लिखा: {readback(vt, fields)}। क्या सब सही है?"
+    return {"say": say, "complete": c["ask"] is None, "fields": fields}
+
+
+class Heard(BaseModel):
+    call_id: str = Field(max_length=20)
+    said: str = Field(default="", max_length=1000)
+
+
+def _swap(c: dict, said: str) -> dict:
+    nums = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", said)]  # the parser drops a number negated by "nahi"
+    if len(nums) != 2:
+        return {}
+    hits = [k for k, v in c["fields"].items() if isinstance(v, (int, float)) and not isinstance(v, bool) and float(v) == nums[0]]
+    if len(hits) > 1:  # "BP 80 nahi 90": weight is 80 too; take the field she named, else don't guess
+        named = [k for k in hits if any(w in said.lower() for w in _spec(c["vt"], k).get("before", []) +
+                                        (["bp", "बीपी"] if k.startswith("bp_") else []))]
+        hits = named if len(named) == 1 else []
+    return clean_fields(c["vt"], {hits[0]: nums[1]})[0] if hits else {}
+
+
+@router.post("/api/call/listen", dependencies=[Depends(tool_auth)])
+def listen(body: Heard):
+    c = _call(body.call_id)
+    if not c:
+        return SORRY
+    said = body.said.strip()
+    if NEW_ENTRY.search(said) and ENTRY.search(said) and c["edit"]:  # she was changing an old entry, now a new one
+        c.update(edit=None, fields={}, heard={}, skip=set(), ask=None, said=[], confirming=False)
+    if not c["fields"] and not c["ask"] and len(said.split()) <= 6 and not re.search(r"\d", said) and ENTRY.search(said):
+        if OLD_ENTRY.search(said):  # the agent should have called find_visit; steer it there
+            return {"say": "ठीक है। किसकी एंट्री बदलनी है? नाम बताइए।", "complete": False, "fields": {}}
+        if NEW_ENTRY.search(said):  # her answer to the greeting, not visit details ("एंथी" would parse as a name)
+            return {"say": f"ठीक है, नई एंट्री। {START[c['vt']]}", "complete": False, "fields": {}}
+    if c.get("confirming") and YES.search(said) and not NOT.search(said) and not re.search(r"\d", said) \
+            and len(said.split()) <= 10:  # her "हाँ, सही है" to the read-back, passed here instead of to save_visit
+        fields, _ = clean_fields(c["vt"], c["fields"])
+        if fields and not missing_required(c["vt"], fields):
+            return {**_commit(c, fields), "complete": True, "fields": {}, "noted": "", "changed": False,
+                    "problem": "", "still_needed": [], "summary": ""}
+    before, asked, bad, new = dict(c["fields"]), c["ask"], {}, {}
+    if said and c["ask"] and len(said.split()) <= 4 and SKIP.search(said) and not re.search(r"\d", said):
+        if _spec(c["vt"], c["ask"]).get("required"):
+            bad = {"_needed": c["ask"]}  # a required field can't be skipped, or save gets stuck
+        else:
+            c["skip"].add(c["ask"])  # she doesn't have this value today ("pata nahi" would parse as the name Pata)
+    elif said:
+        c["said"].append(said)
+        try:
+            raw = parser.extract(c["vt"], said)["fields"]
+        except Exception:  # a sentence the parser can't handle: ask again rather than drop the call
+            log.exception("parser failed on a call")
+            raw = {}
+        new, _ = clean_fields(c["vt"], raw)
+        bad = {k: v for k, v in raw.items() if k not in new and k != "name"}  # heard, but impossible (48 kg child)
+        if NOT_A_NAME.search(str(new.get("name", ""))):
+            new.pop("name")  # "हाँ जी", "aaj ki visit likhwani hai" parse as names
+        known = c["fields"].get("name")
+        if "name" in new and known and c["ask"] != "name" and not NAME_CUE.search(said) \
+                and db._norm(known) not in db._norm(said):
+            new.pop("name")  # small talk ("aaj baarish bahut hai") also parses as a name; keep hers unless she means it
+        if not new and NOT.search(said):
+            new = _swap(c, said)  # "BP 150 nahi 100 hai": the field now holding 150 becomes 100
+        ask = c["ask"] and _spec(c["vt"], c["ask"])
+        for k, v in list(bad.items()):  # asked MUAC, she says "15 सेंटीमीटर": that's no height, it's her answer
+            if ask and k != c["ask"] and ask.get("unit") and ask.get("unit") == _spec(c["vt"], k).get("unit") \
+                    and "bp" not in k + c["ask"] and c["ask"] not in new:
+                ok, _ = clean_fields(c["vt"], {c["ask"]: v})
+                if ok:
+                    new.update(ok)
+                    bad.pop(k)
+        if c["ask"] and not (new.keys() | raw.keys()) - {"name"} and len(said.split()) <= 4:  # "48 किलो" is no age
+            n = parser.bare_number(said) if numeric_field(c["vt"], c["ask"]) else None
+            if n is not None:
+                ok, _ = clean_fields(c["vt"], {c["ask"]: n})
+                new.update(ok) if ok else bad.update({c["ask"]: n})
+        new, _ = db.apply_learned(c["worker"]["id"], new)
+        for k, v in new.items():
+            c["heard"].setdefault(k, v)  # first thing heard; a spoken correction later teaches her dictionary
+        c["fields"].update(new)
+    r = _next(c)
+    vt = c["vt"]
+    got = {k: v for k, v in r["fields"].items() if before.get(k) != v}
+    if {"bp_systolic", "bp_diastolic"} & got.keys():  # BP is read as one value, "150 बटा 100"
+        got.update({k: r["fields"][k] for k in ("bp_systolic", "bp_diastolic") if k in r["fields"]})
+    if "_needed" in bad:
+        bad.pop("_needed")
+        problem = f"{_label(_spec(vt, asked))} ज़रूरी है, अंदाज़ से बता दीजिए"
+    else:
+        problem = "। ".join(_impossible(vt, k, v) for k, v in bad.items())
+    if got:
+        ack = f"ठीक है, {readback(vt, got)}, {'बदल दिया' if before.keys() & got.keys() else 'लिख लिया'}। "
+    elif problem:
+        ack = f"{problem}। "
+    elif new:
+        ack = "ठीक है, यही लिखा है। "  # she repeated a value already written
+    elif asked and asked in c["skip"]:
+        ack = "ठीक है, छोड़ देते हैं। "
+    else:
+        ack = "माफ़ कीजिए, ठीक से समझ नहीं आया। " if said else ""
+    # Facts for the agent to put in its own words; `say` is one way to say them.
+    return {**r, "say": ack + ("अब " if got and not r["complete"] else "") + r["say"],
+            "noted": readback(vt, got), "changed": bool(before.keys() & got.keys()), "problem": problem,
+            "still_needed": [_label(_spec(vt, c["ask"]))] if c["ask"] else [],
+            "summary": readback(vt, r["fields"])}
+
+
+def _impossible(vt: str, key: str, v) -> str:
+    spec = _spec(vt, key)
+    if "min" not in spec:
+        return f"{_label(spec)} समझ नहीं आया"
+    unit = UNITS.get(spec.get("unit"), "")
+    heard = f"{int(v) // 12} साल" if spec.get("unit") == "months" and v >= 24 and v % 12 == 0 else f"{_num(v)} {unit}".strip()
+    return f"{_label(spec)} {heard}? यह नहीं हो सकता, {_num(spec['min'])} से {_num(spec['max'])} {unit}".rstrip() + " के बीच होता है"
+
+
+class Find(BaseModel):
+    call_id: str = Field(max_length=20)
+    name: str = Field(min_length=1, max_length=80)
+
+
+@router.post("/api/call/find", dependencies=[Depends(tool_auth)])
+def find_visit(body: Find):
+    c = _call(body.call_id)
+    if not c:
+        return SORRY
+    wid, vt = c["worker"]["id"], c["vt"]
+    if c["fields"] and not c["edit"]:
+        return {"found": False, "say": f"पहले {c['fields'].get('name', 'इस')} की एंट्री पूरी कर लेते हैं। "
+                f"मैंने लिखा: {readback(vt, c['fields'])}। क्या इसे सेव कर दूँ?"}
+    name = db.apply_learned(wid, {"name": body.name})[0]["name"]
+    want = db._norm(name)
+    with db.connect() as con:
+        rows = con.execute("SELECT id, fields_json FROM visits WHERE worker_id = ? AND visit_type = ? "
+                           "ORDER BY recorded_at DESC LIMIT 300", (wid, vt)).fetchall()
+    hit = next((r for r in rows if db._norm(json.loads(r["fields_json"]).get("name", "")) == want), None)
+    if not hit:
+        return {"found": False, "say": f"{name} नाम की कोई एंट्री नहीं मिली। नाम दोबारा बताइए, या नई एंट्री करें।"}
+    fields = json.loads(hit["fields_json"])
+    c.update(edit=hit["id"], fields=fields, heard={}, skip=set(), ask=None, said=[], confirming=False)
+    return {"found": True, "say": f"{fields['name']} की पिछली एंट्री: {readback(vt, fields)}। क्या बदलना है?"}
+
+
+class Confirm(BaseModel):
+    call_id: str = Field(max_length=20)
+    confirmed: bool = False
+    her_words: str = Field(default="", max_length=300)  # her reply to the read-back, checked here, not by the model
+
+
+@router.post("/api/call/save", dependencies=[Depends(tool_auth)])
+def save(body: Confirm):
+    c = _call(body.call_id)
+    if not c:
+        return SORRY
+    if not c["fields"] and time.time() - c.get("saved_at", 0) < 60:  # listen already saved on her "हाँ"
+        return {"saved": True, "say": c["saved_say"]}
+    vt = c["vt"]
+    fields, _ = clean_fields(vt, c["fields"])
+    missing = missing_required(vt, fields)
+    if missing:
+        label = _label(_spec(vt, missing[0]))
+        return {"saved": False, "say": f"{label} अभी बाकी है। {label} बताइए।"}
+    words = body.her_words.strip()
+    if not (body.confirmed and c.get("confirming") and YES.search(words) and not NOT.search(words)):
+        c["confirming"] = True  # a voice model once saved a visit nobody said; only her own "हाँ" after this counts
+        return {"saved": False, "say": f"मैंने लिखा: {readback(vt, fields)}। क्या सब सही है?"}
+    return _commit(c, fields)
+
+
+def _commit(c: dict, fields: dict) -> dict:
+    with SAVING:
+        if not c["fields"]:  # a parallel retry already saved this entry
+            return {"saved": True, "say": c.get("saved_say", "सेव हो गया।")}
+        return _write(c, fields)
+
+
+def _write(c: dict, fields: dict) -> dict:
+    vt, wid = c["vt"], c["worker"]["id"]
+    flags = risk_flags(vt, fields)
+    with db.connect() as con:
+        if c["edit"]:
+            old = con.execute("SELECT fields_json FROM visits WHERE id = ? AND worker_id = ?", (c["edit"], wid)).fetchone()
+            con.execute("UPDATE visits SET fields_json = ?, flags_json = ?, engine = 'call' WHERE id = ? AND worker_id = ?",
+                        (json.dumps(fields, ensure_ascii=False), json.dumps(flags, ensure_ascii=False), c["edit"], wid))
+            con.execute("INSERT INTO visit_edits (visit_id, worker_id, before_json, after_json, via) VALUES (?,?,?,?,'call')",
+                        (c["edit"], wid, old["fields_json"] if old else "{}", json.dumps(fields, ensure_ascii=False)))
+        else:
+            con.execute("INSERT INTO visits (id, worker_id, visit_type, transcript, fields_json, flags_json, engine, recorded_at)"
+                        " VALUES (?,?,?,?,?,?,'call',?)",
+                        (str(uuid.uuid4()), wid, vt, " | ".join(c["said"])[:2000], json.dumps(fields, ensure_ascii=False),
+                         json.dumps(flags, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
+    db.learn(wid, c["heard"], fields)
+    high = [_spoken_flag(f["hi"]) for f in flags if f["level"] == "high"]
+    c.update(fields={}, heard={}, skip=set(), ask=None, edit=None, said=[])
+    say = "सेव हो गया।" + (f" ध्यान दें: {'। '.join(high)}।" if high else "") + " कोई और एंट्री करनी है?"
+    c.update(saved_say=say, saved_at=time.time(), confirming=False)
+    return {"saved": True, "say": say}

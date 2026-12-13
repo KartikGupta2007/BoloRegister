@@ -17,7 +17,8 @@ DANGER_SIGNS_ANC = {
     "swelling": {"hi": "हाथ-पैर/चेहरे पर सूजन", "en": "Swelling (face/hands)",
                  "phrases": ["सूजन", "सुजन", "स्वेलिंग", "swelling", "sujan", "soojan"]},
     "headache": {"hi": "तेज़ सिरदर्द", "en": "Severe headache",
-                 "phrases": ["सिरदर्द", "सिर दर्द", "सर दर्द", "सिर में दर्द", "हेडेक", "सिर में तेज़ दर्द", "headache", "sir dard",
+                 "phrases": ["सिरदर्द", "सिर दर्द", "सर दर्द", "सिर में दर्द", "हेडेक", "सिर में तेज़ दर्द", "सिर में बहुत दर्द",
+                             "सर में बहुत दर्द", "sir me bahut dard", "headache", "sir dard",
                              "sar dard", "sir me dard", "sir mein dard"]},
     "blurred_vision": {"hi": "धुंधला दिखना", "en": "Blurred vision",
                        "phrases": ["धुंधला", "धुंधलापन", "blurred", "dhundhla", "dhundla"]},
@@ -83,7 +84,8 @@ VISIT_TYPES = {
              "before": ["माँ", "मां", "माता", "maa", "ma", "mother", "mata"]},
             {"key": "sex", "type": "enum", "hi": "लिंग", "en": "Sex", "options": ["M", "F"]},
             {"key": "age_months", "type": "int", "hi": "उम्र (महीने)", "en": "Age", "unit": "months",
-             "min": 0, "max": 72, "required": True},
+             "min": 0, "max": 72, "required": True,
+             "phrases": ["उम्र", "आयु", "umar", "umr", "umra", "age"]},  # stop words: "पूजा, उम्र 3 साल" isn't a name
             {"key": "weight_kg", "type": "float", "hi": "वजन", "en": "Weight", "unit": "kg", "min": 1, "max": 30,
              "required": True,
              "before": ["वजन", "वेट", "wajan", "vajan", "wazan", "weight"],
@@ -159,6 +161,28 @@ def _merge_lexicons():
 _merge_lexicons()
 
 
+def rules_data() -> dict:
+    """The parser's and risk checks' tables for static/rules.js, which runs the same rules on the phone offline.
+    Only data goes over; the logic is ported. tests/test_rules_js.py checks both give the same answers."""
+    from . import parser as p, risk, who_wfa  # here, not at the top: parser imports this module
+
+    sets = {"kilo": p._KILO, "gram": p._GRAM, "point": p._POINT, "correction": p.CORRECTION, "disfluency": p._DISFLUENCY,
+            "bp_keys": p._BP_KEYS, "bp_sep": p._BP_SEP, "fillers": p.FILLERS, "possessive": p._POSSESSIVE,
+            "child_words": p._CHILD_WORDS, "naam": p._NAAM, "birth": p._BIRTH, "year_units": p._YEAR_UNITS,
+            "month_units": p._MONTH_UNITS, "day_words": p._DAY_WORDS, "later": p._LATER, "later_before": p._LATER_BEFORE,
+            "days_later": p._DAYS_LATER}
+    return {
+        "visit_types": VISIT_TYPES, "danger_signs": DANGER_SIGNS_ANC, "wfa": who_wfa.WFA, "albumin_rank": risk.ALBUMIN_RANK,
+        "digits": {chr(k): v for k, v in p._DIGITS.items()}, "num_words": p.NUM_WORDS, "en_units": p._EN_UNITS,
+        "en_teens": p._EN_TEENS, "en_tens": p._EN_TENS, "fraction_prefix": p._FRACTION_PREFIX, "td_ordinal": p._TD_ORDINAL,
+        "sex": p._SEX, "alb_words": p._ALB_WORDS, "months": p._MONTHS, "next_week": p._NEXT_WEEK,
+        **{k: sorted(v) for k, v in sets.items()},
+        # Python regex source; rules.js swaps \s and \S for Python's whitespace set, the rest is valid JS as is
+        "neg_after": p._NEG_AFTER.pattern, "neg_before": p._NEG_BEFORE.pattern,
+        "neg_suffix": p._NEG_SUFFIX.pattern if p._NEG_SUFFIX else None,
+    }
+
+
 def public_schemas() -> dict:
     """What the frontend needs: labels, types, units, options. No keyword lists."""
     out = {}
@@ -171,3 +195,7 @@ def public_schemas() -> dict:
             fields.append(pub)
         out[vt] = {"label_hi": spec["label_hi"], "label_en": spec["label_en"], "role": spec["role"], "fields": fields}
     return out
+
+
+def numeric_field(visit_type: str, key: str) -> bool:
+    return any(f["key"] == key and f["type"] in ("int", "float") for f in VISIT_TYPES[visit_type]["fields"])
