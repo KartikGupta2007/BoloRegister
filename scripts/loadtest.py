@@ -21,11 +21,11 @@ from concurrent.futures import ProcessPoolExecutor
 import httpx
 
 UTTERANCES = {
-    "anc": ["सुनीता, 7 महीने, बीपी 120/80, वजन 58, टीटी 2 लग गया",
-            "रीना उम्र 32 साल छह महीने वजन अट्ठावन किलो खून की कमी 8 आयरन की 30 गोली दी अगली विज़िट 5 दिसंबर",
+    "anc": ["सुनीता, पति मोहन, 7 महीने, बीपी 120/80, वजन 58, टीटी 2 लग गया",
+            "रीना पति का नाम मनोज उम्र 32 साल छह महीने वजन अट्ठावन किलो खून की कमी 8 आयरन की 30 गोली दी अगली विज़िट 5 दिसंबर",
             "Pooja pati ka naam Ramesh 17 saal 8 mahine bp 150 by 100 hb saadhe nau sujan hai"],
     "child": ["राहुल 2 साल का लड़का माँ का नाम पूजा वजन 9.5 किलो लंबाई 82 सेमी MUAC 12 टीएचआर दिया",
-              "bachchi Anjali dedh saal ki weight 7 kilo muac 11 ration diya next visit 10 din baad"],
+              "bachchi Anjali maa ka naam Kavita dedh saal ki weight 7 kilo muac 11 ration diya next visit 10 din baad"],
 }
 
 

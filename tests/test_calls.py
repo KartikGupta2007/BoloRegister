@@ -268,3 +268,13 @@ def test_updating_an_old_entry_on_a_call_dates_it_today(c):
 def test_pata_nahi_is_not_a_name():
     from app.calls import NOT_A_NAME
     assert NOT_A_NAME.search("पता") and NOT_A_NAME.search("pata nahi") and not NOT_A_NAME.search("पूजा")
+
+
+def test_pata_nahi_for_a_required_name_asks_again(c):
+    call_id = start(c, "98111 22334")
+    tool(c, "listen", call_id=call_id, said="नई एंट्री")
+    r = tool(c, "listen", call_id=call_id, said="Reena saat mahine ki hai")
+    assert r["say"].endswith("अब पति का नाम बताइए।")
+    for said in ("पता नहीं", "पति का नाम तो पता नहीं है जी"):  # short and long: neither saves "पता" as a name
+        r = tool(c, "listen", call_id=call_id, said=said)
+        assert "husband_name" not in r["fields"] and "पति का नाम ज़रूरी है, पूछकर बता दीजिए" in r["say"]

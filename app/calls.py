@@ -235,6 +235,8 @@ def listen(body: Heard):
                 new.pop(k)  # "हाँ जी", "aaj ki visit likhwani hai", "pata nahi" parse as names
         if c["ask"] in ("husband_name", "mother_name") and c["ask"] not in new and "name" in new:
             new[c["ask"]] = new.pop("name")  # "रमेश" right after "पति का नाम?" is the husband, not a new name
+        if c["ask"] and c["ask"] not in new and SKIP.search(said) and _spec(c["vt"], c["ask"]).get("required"):
+            bad["_needed"] = c["ask"]  # "पति का नाम पता नहीं है": still required, so ask again and say why
         known = c["fields"].get("name")
         if "name" in new and known and c["ask"] != "name" and not NAME_CUE.search(said) \
                 and db._norm(known) not in db._norm(said):
@@ -265,7 +267,8 @@ def listen(body: Heard):
         got.update({k: r["fields"][k] for k in ("bp_systolic", "bp_diastolic") if k in r["fields"]})
     if "_needed" in bad:
         bad.pop("_needed")
-        problem = f"{_label(_spec(vt, asked))} ज़रूरी है, अंदाज़ से बता दीजिए"
+        how = "पूछकर" if _spec(vt, asked).get("type") == "text" else "अंदाज़ से"  # a name can't be guessed
+        problem = f"{_label(_spec(vt, asked))} ज़रूरी है, {how} बता दीजिए"
     else:
         problem = "। ".join(_impossible(vt, k, v) for k, v in bad.items())
     if got:
