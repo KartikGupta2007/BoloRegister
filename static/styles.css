@@ -284,3 +284,56 @@ tr.risk-medium td:first-child { box-shadow: inset 4px 0 0 var(--med); }
 }
 #call-form label { margin: 14px 0; }
 .t-label small.wispr { display: block; margin-top: 4px; color: var(--rani, #a1125a); }
+
+/* ---------- Simple / Detailed switch ---------- */
+.ui-toggle { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .35);
+  font-size: .78rem; font-weight: 700; min-height: 40px; align-items: center; }
+.ui-toggle span { padding: 6px 10px; border-radius: 999px; transition: background .3s, color .3s; }
+.ui-toggle[aria-pressed="false"] span:first-child, .ui-toggle[aria-pressed="true"] span:last-child { background: #fff; color: var(--rani); }
+
+/* ---------- Detailed view: same light register, readings drawn on the tools she uses ---------- */
+.readings, .week { display: none; }
+.rich .readings:not(:empty) { display: grid; gap: 14px; background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: 14px;
+  padding: 14px 16px 10px; margin-bottom: 10px; }
+.gauge[hidden] { display: none; }
+.g-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: .9rem; color: var(--muted); }
+.g-head b { color: var(--ink); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.g-track { position: relative; height: 14px; border-radius: 4px; margin-top: 6px; }
+.g-mark { position: absolute; top: -6px; left: var(--p, 0%); width: 4px; height: 26px; margin-left: -2px; border-radius: 2px; background: var(--ink);
+  box-shadow: 0 0 0 2px #fff; transition: left .7s cubic-bezier(.2, .9, .25, 1); }
+.g-ticks { position: relative; height: 18px; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.g-ticks span { position: absolute; transform: translateX(-50%); top: 3px; }
+.g-ticks span:first-child { transform: none; } .g-ticks span:last-child { transform: translateX(-100%); }
+/* BP: normal, raised, high (140/90), severe (160/110) */
+.g-bp .g-track { background: linear-gradient(90deg, #3f9e6e 0 33.33%, #e0b23c 33.33% 50%, #e2702f 50% 66.67%, #c4261d 66.67%); }
+/* WHO haemoglobin colour scale: paler is lower */
+.g-hb .g-track { background: linear-gradient(90deg, #f6d6d1 0 20%, #eeaca4 20% 40%, #df7e74 40% 60%, #c64a40 60% 80%, #9c1f1b 80%); }
+/* MUAC tape: red below 11.5, yellow to 12.5, green above */
+.g-muac .g-track { background: linear-gradient(90deg, #d0342c 0 35.71%, #f2c230 35.71% 50%, #3f9e6e 50%);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 70 - 1px), rgba(0, 0, 0, .78) 0 calc(100% / 70)); }
+/* pregnancy: nine months, three trimesters */
+.g-preg .g-track { background: repeating-linear-gradient(90deg, var(--rule) 0 calc(100% / 9 - 3px), transparent 0 calc(100% / 9)); }
+.g-preg .g-track::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 4px; transition: width .7s cubic-bezier(.2, .9, .25, 1);
+  background: var(--rani);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc((100% / var(--fill, 1)) - 3px), transparent 0 calc(100% / var(--fill, 1))); }
+.g-preg .g-mark { display: none; }
+
+.rich .week { display: block; background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: 14px; padding: 12px 14px 10px; margin: -4px 0 16px; }
+.wk-head { display: flex; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.wk-head i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--high); margin-right: 5px; vertical-align: -1px; }
+.wk-cols { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 112px; margin-top: 8px; }
+.wk-col { display: grid; grid-template-rows: auto 1fr auto; height: 100%; text-align: center; font-size: .75rem; color: var(--muted); }
+.wk-col b { color: var(--ink); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.wk-bar { align-self: end; height: var(--h); min-height: 2px; border-radius: 4px 4px 1px 1px; background: #d9c3cf; display: flex; flex-direction: column;
+  justify-content: flex-end; overflow: hidden; transform-origin: bottom; animation: grow .6s cubic-bezier(.2, .9, .25, 1) both; animation-delay: var(--d); }
+.wk-bar i { height: var(--r); background: var(--high); }
+.wk-col.today b, .wk-col.today span { color: var(--rani); font-weight: 700; }
+.wk-col.today .wk-bar { background: var(--rani); }
+@keyframes grow { from { transform: scaleY(0); } }
+
+.rich .record-cta { box-shadow: 0 1px 2px rgba(23, 32, 54, .08), 0 10px 24px -14px rgba(161, 18, 90, .7); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+
+@media (prefers-reduced-motion: reduce) { .g-mark, .g-preg .g-track::after, .wk-bar { transition: none; animation: none; } }
+@media print { .ui-toggle, .week { display: none !important; } }
+@media (max-width: 480px) { #lang-name, .brand small { display: none; } .ui-toggle span { padding: 6px 8px; } .bar { gap: 6px; padding: 10px 12px; } }

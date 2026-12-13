@@ -23,6 +23,9 @@
       <div><strong>BoloRegister</strong><small data-i18n="app.tagline"></small></div>
     </div>
     <div class="bar-right">
+      <button id="ui-toggle" class="ui-toggle" type="button" aria-pressed="false" data-i18n-aria="ui.switch">
+        <span data-i18n="ui.simple"></span><span data-i18n="ui.rich"></span>
+      </button>
       <span id="sync" class="sync" role="status" hidden></span>
       <button id="lang-btn" class="lang-btn" type="button" aria-haspopup="dialog" data-i18n-aria="lang.change">
         <svg width="20" height="20" aria-hidden="true"><use href="#i-lang"/></svg><span id="lang-name">English</span>
@@ -82,6 +85,7 @@
           <button id="logout" class="link" type="button" data-i18n="nav.logout"></button></p>
       </div>
       <div class="stats" id="stats"></div>
+      <div class="week" id="week" role="img"></div>
       <button id="rec-main" class="record-cta" type="button">
         <span class="mic-disc" aria-hidden="true"><svg width="34" height="34"><use href="#i-mic"/></svg></span>
         <span class="cta-text"><b data-i18n="home.record"></b><small id="rec-main-vt"></small></span>
@@ -130,6 +134,7 @@
 
       <div id="review" hidden>
         <h2 data-i18n="rev.title"></h2>
+        <div id="readings" class="readings"></div>
         <div id="flags" aria-live="polite"></div>
         <div id="readback" class="readback" hidden>
           <p id="rb-text" aria-live="polite"></p>

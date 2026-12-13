@@ -258,9 +258,9 @@ function show(view) {
   hush();
   if (view !== 'record') releaseMic(); // the phone's mic light goes off outside the record screen
   S.view = view;
-  document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== `v-${view}`; });
+  const swap = () => { document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== `v-${view}`; }); window.scrollTo(0, 0); };
+  if (rich() && document.startViewTransition && !calm()) document.startViewTransition(swap); else swap();
   updateSync();
-  window.scrollTo(0, 0);
 }
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => goHome()));
 
@@ -395,6 +395,7 @@ async function goHome() {
     stat(today.length, t('home.stat_visits'), ''),
     stat(today.filter((v) => v.flags.some((f) => f.level === 'high')).length, t('home.stat_risk'), 'risk'),
     stat(pending.length, t('home.stat_pending'), pending.length ? 'wait' : ''));
+  renderWeek([...pending, ...saved]);
 
   renderDue(w.role === 'anm' ? null : dueList([...pending, ...saved]));
   if (w.role === 'anm') renderSupervisor(me);
@@ -450,6 +451,68 @@ async function renderSupervisor(me) {
       el('div', {}, pills(r.flags)))) : [el('li', { class: 'empty' }, t('sup.empty'))]));
 }
 
+// Rich mode: the same app, dressed up for show. Simple stays the default; the choice is remembered on this phone.
+const rich = () => document.body.classList.contains('rich');
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setRich(on) {
+  document.body.classList.toggle('rich', on);
+  $('#ui-toggle').setAttribute('aria-pressed', String(on));
+  store.set('rich', on);
+}
+$('#ui-toggle').addEventListener('click', () => {
+  const on = !rich();
+  if (document.startViewTransition && !calm()) document.startViewTransition(() => setRich(on)); else setRich(on);
+  if (on && S.view === 'record') renderReadings();
+});
+setRich(!!store.get('rich', false));
+// Detailed view: each reading drawn on the tool she already uses (BP zones, WHO Hb colour scale, MUAC tape, nine months)
+const SCALES = {
+  months_pregnant: { cls: 'preg', min: 0, max: 9, ticks: [0, 3, 6, 9] },
+  bp_systolic: { cls: 'bp', min: 80, max: 200, ticks: [80, 120, 140, 160, 200] },
+  hb_g_dl: { cls: 'hb', min: 4, max: 14, ticks: [4, 7, 11, 14] },
+  muac_cm: { cls: 'muac', min: 9, max: 16, ticks: [9, 11.5, 12.5, 16] },
+};
+function renderReadings() {
+  const box = $('#readings'), form = $('#form');
+  if (!rich() || !form) return;
+  const val = (k) => form.elements[k]?.value ?? '';
+  for (const f of fieldsOf(S.vt).filter((x) => SCALES[x.key])) {
+    const sc = SCALES[f.key];
+    let g = box.querySelector(`[data-g="${f.key}"]`);
+    if (!g) {
+      g = el('div', { class: `gauge g-${sc.cls}`, 'data-g': f.key },
+        el('div', { class: 'g-head' }, el('span', {}, fieldLabel(S.vt, f)), el('b', {})),
+        el('div', { class: 'g-track' }, el('i', { class: 'g-mark' })),
+        el('div', { class: 'g-ticks', 'aria-hidden': 'true' },
+          sc.ticks.map((n) => el('span', { style: `left:${((n - sc.min) / (sc.max - sc.min)) * 100}%` }, String(n)))));
+      box.append(g);
+    }
+    const v = Number(val(f.key));
+    g.hidden = val(f.key) === '' || !Number.isFinite(v);
+    if (g.hidden) continue;
+    const unit = f.unit ? ` ${unitLabel(f)}` : '';
+    g.querySelector('b').textContent = f.key === 'bp_systolic' ? `${v}/${val('bp_diastolic') || '–'}` : `${v}${unit}`;
+    const p = `${Math.max(0, Math.min(100, ((v - sc.min) / (sc.max - sc.min)) * 100))}%`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { g.style.setProperty('--p', p); g.style.setProperty('--fill', String(Math.max(v, 1))); }));
+  }
+}
+function renderWeek(visits) {
+  const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
+  const rows = days.map((d) => {
+    const on = visits.filter((v) => localDay(new Date(v.recorded_at)) === localDay(d));
+    return { d, n: on.length, high: on.filter((v) => v.flags.some((f) => f.level === 'high')).length };
+  });
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  $('#week').hidden = !rows.some((r) => r.n); // an empty chart says nothing
+  $('#week').setAttribute('aria-label', `${t('home.week')}: ${rows.map((r) => r.n).join(', ')}`);
+  $('#week').replaceChildren(
+    el('div', { class: 'wk-head' }, el('span', {}, t('home.week')), el('span', {}, el('i'), t('home.stat_risk'))),
+    el('div', { class: 'wk-cols' }, rows.map((r, i) => el('div', { class: `wk-col${i === 6 ? ' today' : ''}` },
+      el('b', {}, r.n ? String(r.n) : ''),
+      el('div', { class: 'wk-bar', style: `--h:${(r.n / max) * 100}%;--r:${r.n ? (r.high / r.n) * 100 : 0}%;--d:${i * 50}ms` }, el('i')),
+      el('span', {}, r.d.toLocaleDateString(locale(), { weekday: 'short' }))))));
+}
+
 function icon(id, size = 20) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('width', size); svg.setAttribute('height', size); svg.setAttribute('aria-hidden', 'true');
@@ -487,6 +550,7 @@ function openRecord(vt) {
   M.segs = [];
   showUndo();
   $('#review').hidden = true;
+  $('#readings').replaceChildren();
   $('#readback').hidden = true;
   S.audioId = null;
   renderLangSelect();
@@ -981,6 +1045,7 @@ function renderFlags(r) {
       has(`flag.${f.code}.do`) ? el('span', {}, t(`flag.${f.code}.do`)) : null))
     : [el('div', { class: 'flag ok' }, el('b', {}, t('rev.no_flags')))]));
   document.querySelectorAll('#form [data-key]').forEach((n) => n.classList.toggle('missing', (r.missing || []).includes(n.dataset.key)));
+  renderReadings();
   const p = $('#problems');
   p.hidden = !(r.problems || []).length;
   p.textContent = (r.problems || []).join('; ');

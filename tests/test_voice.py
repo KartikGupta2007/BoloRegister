@@ -27,7 +27,8 @@ def c():
 
 def test_demo_login_seeds_visits_once(c):
     visits = c.get("/api/visits").json()
-    assert len(visits) == 3 and {v["visit_type"] for v in visits} == {"anc"}
+    seeded = [v for v in visits if v["fields"].get("name") in ("रीना", "पूजा", "कमला") and not v["transcript"]]
+    assert len(seeded) == 3 and {v["visit_type"] for v in visits} == {"anc"}  # tests share a DB: others may add visits
     assert any(f["code"] == "high_bp" for v in visits for f in v["flags"])
 
 
