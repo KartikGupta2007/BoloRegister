@@ -787,7 +787,14 @@ $('#undo').addEventListener('click', () => {
   toast(t('rec.undone'));
 });
 // Once she edits the text by hand, the spoken parts no longer line up with it, so Undo goes away
-$('#transcript').addEventListener('input', () => { M.segs = []; showUndo(); });
+let dictated;
+$('#transcript').addEventListener('input', (e) => {
+  M.segs = []; showUndo();
+  // Wispr Flow (and other dictation apps) drop a whole cleaned-up sentence in at once: fill the row without a tap
+  const burst = e.inputType === 'insertFromPaste' || e.inputType === 'insertReplacementText' || (e.data || '').length >= 12;
+  clearTimeout(dictated);
+  if (burst && !M.want) dictated = setTimeout(() => { if ($('#transcript').value.trim()) fill(); }, 700);
+});
 
 // ---------- Voice reply ----------
 // iPhones play sound only after a tap, so the first tap anywhere plays silence and starts the level meter

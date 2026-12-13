@@ -207,5 +207,6 @@
   "sup.title": "High-risk in {village}",
   "sup.overdue": "{n} visits overdue in your area",
   "sup.by": "{name}'s visit",
-  "sup.empty": "No high-risk women or children right now."
+  "sup.empty": "No high-risk women or children right now.",
+  "rec.wispr": "Use Wispr Flow? Click here and dictate: the row fills by itself."
 }

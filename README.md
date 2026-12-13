@@ -94,6 +94,10 @@ flowchart LR
 
 Design, data model and scaling: [architecture.md](architecture.md).
 
+## Works with Wispr Flow
+
+Dictate into the visit's text box with [Wispr Flow](https://wisprflow.ai) and the row fills by itself: when a whole sentence lands at once (Wispr Flow's insert, or a paste), the app parses it after 0.7 s without a tap. Wispr Flow cleans the words and resolves "actually" corrections; BoloRegister turns the text into the register row, the danger flags and the read-back. Our own mic, offline speech and the phone call cover workers without Wispr Flow.
+
 ## A mic that keeps going when speech does not
 
 Health workers talk while they measure, pause, correct themselves, and lose network. The mic is built for that, in the spirit of Wispr Flow:
