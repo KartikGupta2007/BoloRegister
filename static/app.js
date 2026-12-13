@@ -257,9 +257,11 @@ function show(view) {
   stopMic({ discard: true });
   hush();
   if (view !== 'record') releaseMic(); // the phone's mic light goes off outside the record screen
+  const from = S.view;
   S.view = view;
   const swap = () => { document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== `v-${view}`; }); window.scrollTo(0, 0); };
-  if (rich() && document.startViewTransition && !calm()) document.startViewTransition(swap); else swap();
+  // Detailed view: deeper screens slide in from the right, going back slides from the left
+  if (rich() && from && from !== view) transition((DEPTH[view] ?? 1) < (DEPTH[from] ?? 1) ? 'back' : 'fwd', swap); else swap();
   updateSync();
 }
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => goHome()));
@@ -459,9 +461,18 @@ function setRich(on) {
   $('#ui-toggle').setAttribute('aria-pressed', String(on));
   store.set('rich', on);
 }
-$('#ui-toggle').addEventListener('click', () => {
-  const on = !rich();
-  if (document.startViewTransition && !calm()) document.startViewTransition(() => setRich(on)); else setRich(on);
+const DEPTH = { login: 0, home: 1, record: 2, register: 2 };
+function transition(kind, change) {
+  if (!document.startViewTransition || calm()) { change(); return; }
+  const h = document.documentElement;
+  h.dataset.vt = kind;
+  document.startViewTransition(change).finished.finally(() => { if (h.dataset.vt === kind) delete h.dataset.vt; });
+}
+$('#ui-toggle').addEventListener('click', (e) => {
+  const on = !rich(), r = e.currentTarget.getBoundingClientRect();
+  document.documentElement.style.setProperty('--vx', `${r.left + r.width / 2}px`); // the new look spreads out from the switch
+  document.documentElement.style.setProperty('--vy', `${r.top + r.height / 2}px`);
+  transition('theme', () => setRich(on));
   if (on && S.view === 'record') renderReadings();
 });
 setRich(!!store.get('rich', false));
