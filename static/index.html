@@ -54,6 +54,16 @@
   <main>
     <!-- Login -->
     <section id="v-login" class="view">
+      <aside class="showcase" aria-hidden="true">
+        <p class="sc-title" data-i18n="sc.title"></p>
+        <div class="sc-card">
+          <p class="sc-said"><svg width="18" height="18"><use href="#i-mic"/></svg><span class="sc-text"></span><i class="sc-caret"></i></p>
+          <div class="sc-row"></div>
+          <div class="sc-flags"></div>
+        </div>
+        <p class="sc-note" data-i18n="sc.note"></p>
+      </aside>
+      <div class="login-main">
       <h1 class="display" data-i18n="login.title"></h1>
       <p class="lede" data-i18n="app.tagline"></p>
       <h2 class="section-label" data-i18n="lang.choose"></h2>
@@ -75,10 +85,12 @@
         <p id="login-err" class="err" role="alert" hidden></p>
       </form>
       <p class="hint" data-i18n="login.demo"></p>
+      </div>
     </section>
 
     <!-- Home -->
     <section id="v-home" class="view" hidden>
+      <div class="home-main">
       <div class="hello">
         <h1 class="display" id="hello"></h1>
         <p class="who"><span class="role-tag" id="who-role"></span><span id="who-village"></span>
@@ -91,10 +103,13 @@
         <span class="cta-text"><b data-i18n="home.record"></b><small id="rec-main-vt"></small></span>
       </button>
       <div class="secondary" id="secondary"></div>
+      </div>
+      <div class="home-side">
       <div id="due" hidden></div>
       <div id="waiting" hidden></div>
       <h2 data-i18n="home.recent"></h2>
       <ul id="recent" class="ledger"></ul>
+      </div>
     </section>
 
     <!-- Record -->

@@ -496,6 +496,42 @@ function renderReadings() {
     requestAnimationFrame(() => requestAnimationFrame(() => { g.style.setProperty('--p', p); g.style.setProperty('--fill', String(Math.max(v, 1))); }));
   }
 }
+// Detailed view, sign-in on a laptop: one real sentence typed out, then the register row fills cell by cell
+const SAMPLES = [
+  { said: 'Sunita, saat mahina, BP 150 by 100, Hb saade chhe, vajan 58 nahi 56',
+    row: { name: 'Sunita', months_pregnant: '7', bp_systolic: '150/100', hb_g_dl: '6.5', weight_kg: '56 kg' }, bad: ['bp_systolic', 'hb_g_dl'],
+    flags: ['high_bp', 'severe_anaemia'] },
+  { said: 'रीना, आठवाँ महीना, बीपी 120 बटा 80, एचबी 11, वज़न 54',
+    row: { name: 'रीना', months_pregnant: '8', bp_systolic: '120/80', hb_g_dl: '11', weight_kg: '54 kg' }, bad: [], flags: [] },
+  { said: 'Meena, 6 months, BP 132 over 86, Hb 9.4, weight 61',
+    row: { name: 'Meena', months_pregnant: '6', bp_systolic: '132/86', hb_g_dl: '9.4', weight_kg: '61 kg' }, bad: ['hb_g_dl'],
+    flags: ['moderate_anaemia'] },
+];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function showcase() {
+  const box = $('.showcase');
+  const live = () => rich() && S.view === 'login' && has('sc.title') && box.offsetParent !== null && !document.hidden;
+  for (let i = 0; ; i = (i + 1) % SAMPLES.length) {
+    while (!live()) await wait(800);
+    const s = SAMPLES[i], text = box.querySelector('.sc-text');
+    const cells = Object.entries(s.row).map(([k, v]) => el('div', { class: `sc-cell${s.bad.includes(k) ? ' bad' : ''}` },
+      el('small', {}, has(`f.anc.${k}`) ? t(`f.anc.${k}`) : t(`f.${k}`)), el('b', {}, v)));
+    box.querySelector('.sc-row').replaceChildren(...cells);
+    box.querySelector('.sc-flags').replaceChildren();
+    if (calm()) { text.textContent = s.said; cells.forEach((c) => c.classList.add('on')); return; }
+    text.textContent = '';
+    for (const ch of s.said) { text.textContent += ch; await wait(34); }
+    await wait(350);
+    for (const c of cells) { c.classList.add('on'); await wait(170); }
+    await wait(250);
+    box.querySelector('.sc-flags').replaceChildren(...(s.flags.length
+      ? s.flags.map((code) => el('div', { class: 'flag high' }, el('b', {}, t(`flag.${code}`))))
+      : [el('div', { class: 'flag ok' }, el('b', {}, t('rev.no_flags')))]));
+    await wait(3600);
+  }
+}
+showcase();
+
 function renderWeek(visits) {
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
   const rows = days.map((d) => {
